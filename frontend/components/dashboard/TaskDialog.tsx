@@ -34,7 +34,7 @@ export function TaskDialog({
   events: TimelineItem[];
   /** Milestones a task can block (excludes the task being edited). */
   milestones: Task[];
-  /** Current user id; "" in a fresh workspace. */
+  /** Session user id (the same id used by filters, calendar and alerts). */
   me: string;
   today: string;
   onSave: (task: Task) => void;
@@ -64,11 +64,8 @@ export function TaskDialog({
   const [milestone, setMilestone] = useState(!!task?.milestone);
   const [blocksId, setBlocksId] = useState(task?.blocksId ?? "");
 
-  // With no workspace people the only person is the user themself.
-  const choices =
-    people.length > 0
-      ? people.map((person) => ({ id: person.id, name: person.name }))
-      : [{ id: "", name: t("Professor") }];
+  // The workspace always has at least the signed-in user, so owner and assigner are never blank.
+  const choices = people.map((person) => ({ id: person.id, name: person.name }));
 
   function chooseEvent(id: string) {
     setEventId(id);

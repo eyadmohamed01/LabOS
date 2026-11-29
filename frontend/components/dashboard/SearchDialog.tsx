@@ -32,6 +32,17 @@ interface IndexedItem extends SearchDocument {
   detail: ItemDetail;
 }
 
+// One mapper so every task result indexes the same people: assignee, assigner (requester) and creator.
+function taskPeople(task: Task): string {
+  return [
+    ...new Set(
+      [task.ownerId, task.requesterId, task.createdById]
+        .map((id) => (id ? getPerson(id)?.name : undefined))
+        .filter(Boolean),
+    ),
+  ].join(" ");
+}
+
 function Highlighted({ value, query }: { value: string; query: string }) {
   return (
     <>
@@ -96,7 +107,9 @@ export function SearchDialog({
         description: item.description,
         status: completedIds.has(item.id) ? "resolved" : "open",
         project: getProject(item.projectId)?.name ?? "",
-        people: getPerson(item.assigneeId)?.name ?? "",
+        people: taskById.has(item.id)
+          ? taskPeople(taskById.get(item.id)!)
+          : (getPerson(item.assigneeId)?.name ?? ""),
         labels: `${item.label} ${text(item.label)} ${item.priority ?? "normal"} ${text(item.priority ?? "normal")}`,
         // Prefer the full task detail (requester, creator, deadline…) when we have the task.
         detail: taskById.has(item.id)
@@ -115,10 +128,7 @@ export function SearchDialog({
               ? "resolved"
               : "open",
           project: getProject(task.projectId)?.name ?? "",
-          people: [task.ownerId, task.requesterId]
-            .map((id) => (id ? getPerson(id)?.name : undefined))
-            .filter(Boolean)
-            .join(" "),
+          people: taskPeople(task),
           labels: `${statusLabels[task.status]} ${text(statusLabels[task.status])} ${task.milestone ? "Milestone" : ""} ${task.priority ?? "normal"} ${text(task.priority ?? "normal")}`,
           detail: taskDetail(task, locale, extraTasks, timelineItems),
         })),

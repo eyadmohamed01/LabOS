@@ -37,7 +37,8 @@ export function EventDialog({
   const [date, setDate] = useState(event?.date ?? defaultDate);
   const [allDay, setAllDay] = useState(event ? !event.time : false);
   const [time, setTime] = useState(event?.time ?? "09:00");
-  const [endTime, setEndTime] = useState(event?.endTime ?? "10:00");
+  // An end time is optional: editing an event that has none must leave it empty (only new events get a default).
+  const [endTime, setEndTime] = useState(event ? (event.endTime ?? "") : "10:00");
   const [location, setLocation] = useState(event?.location ?? "");
   const [projectId, setProjectId] = useState(event?.projectId ?? "");
   const [attendeeIds, setAttendeeIds] = useState<string[]>(event?.attendeeIds ?? []);

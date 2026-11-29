@@ -7,9 +7,22 @@ import type {
 
 // Keep the example workspace consistent across environments until an API adapter replaces it.
 export const workspaceDate = "2026-11-18";
+// Sample wall-clock time (Europe/Berlin) so timed deadlines can be overdue on the reference day.
+// With real data, replace both constants with berlinClock() from lib/tasks.ts.
+export const workspaceTime = "12:00";
 export const workspaceName = "LabOS workspace";
 export const workspaceShortName = "Research group";
 export const currentUserId = "elena";
+
+// The single member of a fresh workspace: the signed-in professor. Gives the empty preview a real,
+// consistent user id for task ownership, filters, calendar and alerts (never a blank owner).
+export const emptyWorkspaceUser: Person = {
+  id: "professor",
+  name: "Professor",
+  initials: "P",
+  role: "Your workspace",
+  tone: "violet",
+};
 
 export const people: Person[] = [
   {

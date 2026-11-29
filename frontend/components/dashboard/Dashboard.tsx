@@ -11,11 +11,14 @@ import {
 import {
   attentionItems,
   currentUserId,
+  emptyWorkspaceUser,
   projects,
   timelineItems,
   workspaceDate,
+  workspaceTime,
   people,
 } from "../../lib/dashboardData";
+import { conflictPairs } from "../../lib/dashboardInsights";
 import type {
   AttentionItem,
   ItemDetail,
@@ -40,6 +43,7 @@ import { workspaceTasks } from "../../lib/taskData";
 import { taskDetail } from "../../lib/taskDetail";
 import {
   composeTasks,
+  conflictItems,
   deriveAttention,
   isOverdue,
   relinkDeadlines,
@@ -246,6 +250,10 @@ function DashboardView({
     if (project) openDetail(projectDetail(project, locale));
   }
 
+  // ONE session user for ownership, task views, calendar and alerts. The empty workspace has a real
+  // user too (the professor), so tasks are never saved without an owner.
+  const sessionUserId = firstUse ? emptyWorkspaceUser.id : currentUserId;
+
   // One list for the Tasks page, search and calendar: Overview items + workspace tasks + edits.
   const tasks = useMemo(
     () =>
@@ -254,31 +262,59 @@ function DashboardView({
         completed: completedIds,
         seeds: firstUse ? [] : workspaceTasks,
         edits: taskEdits,
-        me: currentUserId,
+        me: sessionUserId,
         today: workspaceDate,
       }),
-    [items, completedIds, firstUse, taskEdits],
+    [items, completedIds, firstUse, taskEdits, sessionUserId],
   );
-  const workspacePeople = firstUse ? [] : people;
+  const workspacePeople = firstUse ? [emptyWorkspaceUser] : people;
 
   // Attention (Overview, metrics, search) and the bell are DERIVED from the current tasks,
   // so a moved deadline or a new assignee is reflected immediately and labels never go stale.
+  const overdueText = useCallback(
+    (days: number) =>
+      days <= 0
+        ? t("Overdue today")
+        : days === 1
+          ? t("1 day overdue")
+          : t("{count} days overdue", { count: days }),
+    [t],
+  );
+  // Calendar warnings come from the same current events and overlap rule as the Calendar view,
+  // each with a stable id, so they appear and disappear with the real conflicts.
+  const pairs = useMemo(
+    () => conflictPairs(events, sessionUserId),
+    [events, sessionUserId],
+  );
   const attention = useMemo(
-    () =>
-      deriveAttention(items, tasks, currentUserId, workspaceDate, {
-        overdue: (days) =>
-          days === 1 ? t("1 day overdue") : t("{count} days overdue", { count: days }),
-        due: (date) => `${t("Due")} ${formatDate(date)}`,
+    () => [
+      ...deriveAttention(
+        items.filter((item) => item.kind !== "calendar"),
+        tasks,
+        sessionUserId,
+        workspaceDate,
+        {
+          overdue: overdueText,
+          due: (date) => `${t("Due")} ${formatDate(date)}`,
+        },
+        workspaceTime,
+      ),
+      ...conflictItems(pairs, sessionUserId, {
+        title: (first, second) =>
+          t("{first} overlaps {second}", { first, second }),
+        description: (first, second) =>
+          `${formatDate(first.date, { weekday: "long" })}: ${first.time}–${first.endTime} / ${second.time}–${second.endTime}. ${t("Decide which meeting to move before confirming attendance.")}`,
       }),
-    [items, tasks, t, formatDate],
+    ],
+    [items, tasks, pairs, sessionUserId, overdueText, t, formatDate],
   );
   const unresolvedCount = attention.filter(
     (item) => !completedIds.has(item.id),
   ).length;
   // Bell: calendar warnings plus important / upcoming task alerts from ALL tasks, not just Overview items.
   const alerts = useMemo(
-    () => taskAlerts(tasks, firstUse ? "" : currentUserId, workspaceDate),
-    [tasks, firstUse],
+    () => taskAlerts(tasks, sessionUserId, workspaceDate, workspaceTime),
+    [tasks, sessionUserId],
   );
   const calendarWarnings = attention.filter(
     (item) => item.kind === "calendar" && !completedIds.has(item.id),
@@ -286,17 +322,17 @@ function DashboardView({
   const alertCount = alerts.length + calendarWarnings.length;
 
   function alertLabel({ reason, days, task }: TaskAlert) {
-    if (reason === "overdue")
-      return days === 1 ? t("1 day overdue") : t("{count} days overdue", { count: days });
+    if (reason === "overdue") return overdueText(days);
     if (reason === "follow-up") return t("Follow up");
     if (reason === "important") return t("Important");
     return task.dueDate ? `${t("Due")} ${formatDate(task.dueDate)}` : t("Due");
   }
 
   function isDone(id: string) {
-    if (items.some((item) => item.id === id)) return completedIds.has(id);
-    const status = tasks.find((task) => task.id === id)?.status;
-    return status === "completed" || status === "cancelled";
+    const task = tasks.find((entry) => entry.id === id);
+    // Overview items, calendar warnings and anything that is not a task keep their state in completedIds.
+    if (!task || items.some((item) => item.id === id)) return completedIds.has(id);
+    return task.status === "completed" || task.status === "cancelled";
   }
 
   function setStatus(id: string, status: TaskStatus) {
@@ -320,7 +356,12 @@ function DashboardView({
 
   function saveTask(task: Task) {
     const isNew = !task.id;
-    const saved: Task = { ...task, id: isNew ? createCaptureId() : task.id };
+    const saved: Task = {
+      ...task,
+      id: isNew ? createCaptureId() : task.id,
+      // Provenance: created with the Add task button this session (counted as "Captured").
+      source: isNew ? "capture" : task.source,
+    };
     const done = saved.status === "completed" || saved.status === "cancelled";
     const fields = {
       title: saved.title,
@@ -392,11 +433,15 @@ function DashboardView({
           return change ? { ...item, dueDate: change.dueDate } : item;
         }),
       );
+      // Warn only when a task BECOMES overdue because of the move (not if it already was), using the
+      // same Berlin date and time as every other overdue check.
       const nowOverdue = changes.some((change) => {
-        const task = tasks.find((entry) => entry.id === change.id);
+        const before = tasks.find((entry) => entry.id === change.id);
+        if (!before) return false;
+        const after = { ...before, dueDate: change.dueDate, dueTime: change.dueTime };
         return (
-          !!task &&
-          isOverdue({ ...task, dueDate: change.dueDate, dueTime: change.dueTime }, workspaceDate)
+          !isOverdue(before, workspaceDate, workspaceTime) &&
+          isOverdue(after, workspaceDate, workspaceTime)
         );
       });
       message = nowOverdue
@@ -435,6 +480,21 @@ function DashboardView({
   }
 
   async function toggleItem(id: string) {
+    if (id.startsWith("conflict:")) {
+      // Derived calendar warning: only its resolved flag is stored.
+      const wasDone = completedIds.has(id);
+      setCompletedIds((previous) => {
+        const next = new Set(previous);
+        if (wasDone) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      setNotice({
+        message: wasDone ? "Item reopened." : "Item resolved.",
+        undoId: id,
+      });
+      return;
+    }
     if (!items.some((item) => item.id === id)) {
       toggleSeedTask(id);
       return;
@@ -622,6 +682,7 @@ function DashboardView({
           {section === "tasks" ? (
             <TasksView
               tasks={tasks}
+              me={sessionUserId}
               projects={activeProjects}
               people={workspacePeople}
               onToggle={toggleItem}
@@ -633,7 +694,7 @@ function DashboardView({
             <CalendarView
               events={events}
               tasks={tasks}
-              me={currentUserId}
+              me={sessionUserId}
               today={workspaceDate}
               onOpenEvent={(event) => openDetail(timelineDetail(event, locale))}
               onOpenTask={openTask}
@@ -642,6 +703,7 @@ function DashboardView({
           ) : firstUse ? (
             <EmptyDashboard
               items={attention}
+              tasks={tasks}
               completedIds={completedIds}
               referenceDate={workspaceDate}
               events={events}
@@ -652,8 +714,7 @@ function DashboardView({
           ) : (
             <>
               <WorkMetrics
-                items={attention}
-                completedIds={completedIds}
+                tasks={tasks}
                 schedule={events}
                 referenceDate={workspaceDate}
               />
@@ -665,14 +726,13 @@ function DashboardView({
                     onToggle={toggleItem}
                     onDetail={openDetail}
                   />
-                  <WorkInsights items={attention} completedIds={completedIds} />
+                  <WorkInsights tasks={tasks} people={workspacePeople} />
                 </div>
                 <TimelinePanel items={events} onDetail={openDetail} />
               </div>
               <ActiveProjects
                 projects={projects}
-                items={attention}
-                completedIds={completedIds}
+                tasks={tasks}
                 onProject={openProject}
               />
             </>
@@ -832,7 +892,7 @@ function DashboardView({
           milestones={tasks.filter(
             (task) => task.milestone && task.id !== form.task?.id,
           )}
-          me={firstUse ? "" : currentUserId}
+          me={sessionUserId}
           today={workspaceDate}
           onSave={saveTask}
           onClose={() => setForm(null)}

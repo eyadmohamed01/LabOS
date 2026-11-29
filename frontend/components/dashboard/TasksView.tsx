@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
 import { getPerson } from "../../lib/dashboard";
-import { currentUserId, workspaceDate } from "../../lib/dashboardData";
+import { workspaceDate, workspaceTime } from "../../lib/dashboardData";
 import type { TranslationKey } from "../../lib/i18n";
 import {
   byDeadline,
@@ -47,6 +47,7 @@ const firstName = (id: string) => getPerson(id)?.name.split(" ")[0] ?? "";
 
 export function TasksView({
   tasks,
+  me,
   projects,
   people,
   onToggle,
@@ -56,6 +57,8 @@ export function TasksView({
 }: {
   /** The composed task list (see composeTasks). */
   tasks: Task[];
+  /** Session user id: the same one used for ownership, the calendar and alerts. */
+  me: string;
   projects: Project[];
   /** Workspace members. Pass [] for a fresh workspace. */
   people: Person[];
@@ -65,8 +68,8 @@ export function TasksView({
   onAddTask: () => void;
 }) {
   const { t, locale, formatDate } = useLocale();
-  const me = currentUserId;
   const today = workspaceDate;
+  const nowTime = workspaceTime;
 
   const [view, setView] = useState<TaskViewId>("active");
   const [query, setQuery] = useState("");
@@ -74,13 +77,16 @@ export function TasksView({
   const [person, setPerson] = useState("");
   const [sort, setSort] = useState<SortMode>("deadline");
 
-  const context: TaskContext = { me, today, tasks };
+  const context: TaskContext = { me, today, nowTime, tasks };
   const activeView = views.find(({ id }) => id === view) ?? views[0];
 
   // Filter choices come only from the tasks in the CURRENT view, so nothing offered can lead to an empty list.
   const viewTasks = useMemo(
-    () => tasks.filter((task) => matchesView(view, task, { me, today, tasks })),
-    [tasks, view, me, today],
+    () =>
+      tasks.filter((task) =>
+        matchesView(view, task, { me, today, nowTime, tasks }),
+      ),
+    [tasks, view, me, today, nowTime],
   );
   const projectChoices = projects.filter((item) =>
     viewTasks.some((task) => task.projectId === item.id),
@@ -132,13 +138,13 @@ export function TasksView({
 
   const visible = useMemo(() => {
     const list = scoped.filter((task) =>
-      matchesView(view, task, { me, today, tasks }),
+      matchesView(view, task, { me, today, nowTime, tasks }),
     );
     if (sort === "title")
       return [...list].sort((a, b) => a.title.localeCompare(b.title, locale));
     if (sort === "deadline") return [...list].sort(byDeadline);
     return [...list].sort(byNewest);
-  }, [scoped, view, sort, locale, me, today, tasks]);
+  }, [scoped, view, sort, locale, me, today, nowTime, tasks]);
 
   const listRef = useAnimatedList<HTMLUListElement>(
     visible.map((task) => `${task.id}:${task.status}`).join("|"),
@@ -154,9 +160,9 @@ export function TasksView({
   function rowStatus(task: Task): { label: string; className: string } {
     if (!isActive(task))
       return { label: t(statusKeys[task.status]), className: "status-capture" };
-    if (isOverdue(task, today))
+    if (isOverdue(task, today, nowTime))
       return { label: t("Overdue"), className: "status-overdue" };
-    if (needsFollowUp(task, me, today))
+    if (needsFollowUp(task, me, today, nowTime))
       return { label: t("Follow up"), className: "status-follow-up" };
     if (task.milestone && openBlockers(task, tasks).length > 0)
       return { label: t("Blocked"), className: "status-calendar" };
@@ -295,7 +301,7 @@ export function TasksView({
               const relation = relationText(task);
               const creator = task.createdById ? getPerson(task.createdById) : undefined;
               const blockers = task.milestone ? openBlockers(task, tasks).length : 0;
-              const quiet = needsFollowUp(task, me, today)
+              const quiet = needsFollowUp(task, me, today, nowTime)
                 ? quietWorkingDays(task, today)
                 : null;
               return (

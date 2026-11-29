@@ -1,19 +1,19 @@
 import { useLocale } from "./LocaleProvider";
-import type { AttentionItem, Project } from "../../types/dashboard";
-import { projectTaskCounts } from "../../lib/dashboardInsights";
+import type { Project } from "../../types/dashboard";
+import type { Task } from "../../types/tasks";
+import { workspaceDate, workspaceTime } from "../../lib/dashboardData";
+import { projectCounts } from "../../lib/tasks";
 import { Icon } from "./Icon";
 import { AvatarGroup } from "./Primitives";
 
 export function ActiveProjects({
   projects,
   onProject,
-  items,
-  completedIds,
+  tasks,
 }: {
   projects: Project[];
   onProject: (id: string) => void;
-  items: AttentionItem[];
-  completedIds: ReadonlySet<string>;
+  tasks: Task[];
 }) {
   const { t, formatDate } = useLocale();
 
@@ -29,7 +29,7 @@ export function ActiveProjects({
       </div>
       <div className="project-grid">
         {projects.map((project) => {
-          const counts = projectTaskCounts(project.id, items, completedIds);
+          const counts = projectCounts(project.id, tasks, workspaceDate, workspaceTime);
           return (
             <article key={project.id} className="panel project-card">
               <div className="project-card-top">

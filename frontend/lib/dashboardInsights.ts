@@ -45,11 +45,16 @@ export function projectTaskCounts(
   };
 }
 
-export function conflictingEvents(
+/**
+ * Overlapping meetings the person attends (same date, intervals overlap). The ONE overlap rule:
+ * the Calendar indicators, the Timeline, the Attention list and the bell all derive from this.
+ * Each pair has a stable id so a warning disappears exactly when the conflict does.
+ */
+export function conflictPairs(
   items: readonly TimelineItem[],
   personId: string,
-): ReadonlySet<string> {
-  const conflicts = new Set<string>();
+): { id: string; first: TimelineItem; second: TimelineItem }[] {
+  const pairs: { id: string; first: TimelineItem; second: TimelineItem }[] = [];
   const meetings = items.filter(
     (item) =>
       item.kind === "meeting" &&
@@ -66,9 +71,24 @@ export function conflictingEvents(
         left.time! < right.endTime! &&
         right.time! < left.endTime!
       ) {
-        conflicts.add(left.id);
-        conflicts.add(right.id);
+        const [first, second] =
+          `${left.time}${left.id}` <= `${right.time}${right.id}`
+            ? [left, right]
+            : [right, left];
+        pairs.push({ id: `conflict:${first.id}:${second.id}`, first, second });
       }
     }
+  return pairs;
+}
+
+export function conflictingEvents(
+  items: readonly TimelineItem[],
+  personId: string,
+): ReadonlySet<string> {
+  const conflicts = new Set<string>();
+  for (const { first, second } of conflictPairs(items, personId)) {
+    conflicts.add(first.id);
+    conflicts.add(second.id);
+  }
   return conflicts;
 }

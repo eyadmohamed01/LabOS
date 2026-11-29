@@ -318,6 +318,11 @@ const german = {
     "Kalender geändert – eine verknüpfte Aufgabe ist jetzt überfällig.",
   "Event deleted. Linked tasks keep their deadlines.":
     "Termin gelöscht. Verknüpfte Aufgaben behalten ihre Fristen.",
+  // PR #11 review fixes
+  "Overdue today": "Heute überfällig",
+  "{first} overlaps {second}": "{first} überschneidet sich mit {second}",
+  "Decide which meeting to move before confirming attendance.":
+    "Entscheiden Sie, welcher Termin verschoben wird, bevor Sie zusagen.",
 } as const;
 
 export type TranslationKey = keyof typeof german;

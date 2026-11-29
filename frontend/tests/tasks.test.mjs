@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { conflictPairs, conflictingEvents } from "../lib/dashboardInsights.ts";
 import {
   attentionToTask,
+  berlinClock,
   byNewest,
+  conflictItems,
+  projectCounts,
+  taskMetrics,
   deadlineFromOffset,
   deriveAttention,
   relinkDeadlines,
@@ -175,4 +180,64 @@ test("bell alerts: one per task, strongest reason, mine vs waiting", () => {
   ];
   const alerts = taskAlerts(tasks, ME, TODAY).map((a) => `${a.task.id}:${a.reason}`);
   assert.deepEqual(alerts, ["over:overdue", "fu:follow-up", "imp:important", "soon:upcoming"]);
+});
+
+test("berlinClock gives Berlin wall time across winter and summer time", () => {
+  assert.deepEqual(berlinClock(new Date("2026-11-18T11:00:00Z")), { date: "2026-11-18", time: "12:00" }); // CET (UTC+1)
+  assert.deepEqual(berlinClock(new Date("2026-07-01T10:00:00Z")), { date: "2026-07-01", time: "12:00" }); // CEST (UTC+2)
+  assert.deepEqual(berlinClock(new Date("2026-11-18T23:30:00Z")), { date: "2026-11-19", time: "00:30" }); // next day in Berlin
+});
+
+test("timed deadlines are overdue the same day once the Berlin time has passed", () => {
+  const abstract = task({ id: "abs", dueDate: TODAY, dueTime: "09:00" });
+  const ctx = (nowTime) => ({ me: ME, today: TODAY, nowTime, tasks: [] });
+  assert.equal(matchesView("overdue", abstract, ctx("12:00")), true);
+  assert.equal(matchesView("overdue", abstract, ctx("08:59")), false);
+  assert.equal(matchesView("overdue", abstract, ctx(undefined)), false); // no clock → date-only rule
+  const alerts = taskAlerts([{ ...abstract, priority: "high" }], ME, TODAY, "12:00");
+  assert.equal(alerts[0].reason, "overdue"); // not "important"
+  assert.equal(alerts[0].days, 0);
+});
+
+test("a timed overdue task is re-derived as overdue today", () => {
+  const labels = { overdue: (n) => `${n}d`, due: (d) => d };
+  const item = { id: "e", title: "E", kind: "capture", label: "x", description: "", assigneeId: ME, priority: "normal" };
+  const t0 = task({ id: "e", dueDate: TODAY, dueTime: "09:00" });
+  assert.equal(deriveAttention([item], [t0], ME, TODAY, labels, "12:00")[0].label, "0d");
+  assert.equal(deriveAttention([item], [t0], ME, TODAY, labels)[0].kind, "capture");
+});
+
+test("metrics and project counts use the full task list; Captured is provenance", () => {
+  const tasks = [
+    task({ id: "a", projectId: "atlas" }),
+    task({ id: "b", projectId: "atlas", status: "in-progress", dueDate: "2026-11-10" }),
+    task({ id: "c", projectId: "atlas", status: "completed" }),
+    task({ id: "d", status: "cancelled" }),
+    task({ id: "e", source: "capture" }),
+  ];
+  const schedule = [
+    { id: "x", kind: "deadline", date: "2026-11-20", title: "", description: "", attendeeIds: [] },
+    { id: "y", kind: "deadline", date: "2026-11-30", title: "", description: "", attendeeIds: [] },
+    { id: "z", kind: "meeting", date: "2026-11-19", title: "", description: "", attendeeIds: [] },
+  ];
+  assert.deepEqual(taskMetrics(tasks, schedule, TODAY), { open: 3, resolved: 2, captured: 1, deadlines: 1 });
+  assert.deepEqual(projectCounts("atlas", tasks, TODAY), { open: 2, overdue: 1 });
+  // completing a task changes open/resolved, never captured
+  const after = taskMetrics(tasks.map((t) => (t.id === "e" ? { ...t, status: "completed" } : t)), schedule, TODAY);
+  assert.deepEqual([after.open, after.resolved, after.captured], [2, 3, 1]);
+});
+
+test("conflict warnings share the Calendar's overlap rule and have stable ids", () => {
+  const meeting = (id, time, endTime, extra = {}) => ({ id, title: id, kind: "meeting", date: "2026-11-19", time, endTime, description: "", attendeeIds: [ME], ...extra });
+  const events = [meeting("seminar", "14:00", "15:00"), meeting("partner", "14:30", "15:15"), meeting("other", "16:00", "17:00")];
+  const pairs = conflictPairs(events, ME);
+  assert.deepEqual(pairs.map((p) => p.id), ["conflict:seminar:partner"]);
+  assert.deepEqual([...conflictingEvents(events, ME)].sort(), ["partner", "seminar"]); // same set the Calendar highlights
+  const items = conflictItems(pairs, ME, { title: (a, b) => `${a} x ${b}`, description: () => "d" });
+  assert.deepEqual([items[0].id, items[0].kind, items[0].title, items[0].assigneeId], ["conflict:seminar:partner", "calendar", "seminar x partner", ME]);
+  // moving the seminar away resolves the conflict: the warning (and its id) disappears
+  assert.deepEqual(conflictPairs([{ ...events[0], date: "2026-11-25" }, events[1], events[2]], ME), []);
+  // not attending → no warning; no end time → cannot conflict (same rule as the Calendar)
+  assert.deepEqual(conflictPairs(events, "someone-else"), []);
+  assert.deepEqual(conflictPairs([events[0], meeting("open", "14:30", undefined)], ME), []);
 });

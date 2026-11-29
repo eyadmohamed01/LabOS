@@ -4,6 +4,7 @@ import type {
   TimelineItem,
 } from "../../types/dashboard";
 import type { TranslationKey } from "../../lib/i18n";
+import type { Task } from "../../types/tasks";
 import { AttentionPanel } from "./AttentionPanel";
 import { TimelinePanel } from "./TimelinePanel";
 import { WorkMetrics } from "./WorkMetrics";
@@ -78,6 +79,7 @@ function FirstUsePanel({
 
 export function EmptyDashboard({
   items,
+  tasks,
   completedIds,
   referenceDate,
   events = [],
@@ -86,6 +88,7 @@ export function EmptyDashboard({
   onDetail,
 }: {
   items: AttentionItem[];
+  tasks: Task[];
   completedIds: ReadonlySet<string>;
   referenceDate: string;
   /** Events added in the empty workspace. */
@@ -98,8 +101,7 @@ export function EmptyDashboard({
   return (
     <div className="first-use-dashboard">
       <WorkMetrics
-        items={items}
-        completedIds={completedIds}
+        tasks={tasks}
         schedule={events}
         referenceDate={referenceDate}
       />

@@ -1,24 +1,23 @@
-import type { AttentionItem, TimelineItem } from "../../types/dashboard";
-import { overviewMetrics, openTasks } from "../../lib/dashboardInsights";
-import { people } from "../../lib/dashboardData";
+import type { Person, TimelineItem } from "../../types/dashboard";
+import type { Task } from "../../types/tasks";
+import { isActive, taskMetrics } from "../../lib/tasks";
 import { useLocale } from "./LocaleProvider";
 import { Avatar } from "./Primitives";
 import { Icon, type IconName } from "./Icon";
 import type { TranslationKey } from "../../lib/i18n";
 
-interface MetricsProps {
-  items: AttentionItem[];
-  completedIds: ReadonlySet<string>;
-}
-
+/** Both components count from the FULL task list (Overview items, workspace tasks and edits). */
 export function WorkMetrics({
-  items,
-  completedIds,
+  tasks,
   schedule,
   referenceDate,
-}: MetricsProps & { schedule: TimelineItem[]; referenceDate: string }) {
+}: {
+  tasks: Task[];
+  schedule: TimelineItem[];
+  referenceDate: string;
+}) {
   const { t } = useLocale();
-  const metrics = overviewMetrics(items, completedIds, schedule, referenceDate);
+  const metrics = taskMetrics(tasks, schedule, referenceDate);
   const cells: {
     label: TranslationKey;
     value: number;
@@ -79,17 +78,22 @@ export function WorkMetrics({
   );
 }
 
-export function WorkInsights({ items, completedIds }: MetricsProps) {
+export function WorkInsights({
+  tasks: all,
+  people,
+}: {
+  tasks: Task[];
+  /** Workspace members for the assignee chart. */
+  people: Person[];
+}) {
   const { t } = useLocale();
-  const tasks = openTasks(items, completedIds);
-  const resolved = items.filter(
-    (item) => item.kind !== "calendar" && completedIds.has(item.id),
-  ).length;
-  const total = tasks.length + resolved;
+  const tasks = all.filter(isActive);
+  const resolved = all.length - tasks.length;
+  const total = all.length;
   const priorities = ["high", "normal", "low"] as const;
   const assignments = people.map((person) => ({
     person,
-    count: tasks.filter((item) => item.assigneeId === person.id).length,
+    count: tasks.filter((item) => item.ownerId === person.id).length,
   }));
   const max = Math.max(1, ...assignments.map(({ count }) => count));
   return (

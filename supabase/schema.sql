@@ -29,6 +29,10 @@ create table if not exists public.tasks (
   priority             text check (priority in ('high', 'normal', 'low'))
 );
 
+-- TODO before real use: add foreign keys once the referenced tables exist (people/profiles, projects, events,
+-- workspaces), e.g. owner_id → people(id), project_id → projects(id), blocks_id → tasks(id). Also decide the single
+-- source of truth (Supabase vs FastAPI) and resolve the acting user from the session, never from the client.
+
 create index if not exists tasks_owner_idx     on public.tasks (owner_id);
 create index if not exists tasks_requester_idx on public.tasks (requester_id);
 create index if not exists tasks_due_idx       on public.tasks (due_date);
@@ -38,6 +42,10 @@ create index if not exists tasks_due_idx       on public.tasks (due_date);
 -- Only the service-role key (server scripts such as seed-supabase.mjs) can touch the table, which is the safe default.
 -- Do NOT add a blanket "using (true)" policy: that would let every signed-in user read and change every task.
 alter table public.tasks enable row level security;
+
+-- Enabling RLS does NOT remove policies that already exist. An earlier draft of this file created the open
+-- policy below; if you applied that draft anywhere, this removes it (safe to run when it does not exist).
+drop policy if exists "tasks: authenticated access" on public.tasks;
 
 -- ───────────────────────────────────────────────────────────────────────────────
 -- TEMPLATE (commented out): scope tasks to workspace members. Adapt when workspaces/accounts exist.

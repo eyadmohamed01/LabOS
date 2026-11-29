@@ -2,7 +2,7 @@
 // the DOM or the clock: "today" is always passed in, so every rule is testable.
 // Only `import type` is used so the node:test runner can load this file directly.
 
-import type { AttentionItem } from "../types/dashboard";
+import type { AttentionItem, TimelineItem } from "../types/dashboard";
 import type {
   Task,
   TaskOffset,
@@ -112,20 +112,40 @@ export function openBlockers(milestone: Task, tasks: readonly Task[]): Task[] {
 export interface TaskContext {
   me: string;
   today: string;
+  /** Current Berlin time (HH:mm). Needed so timed deadlines can be overdue on the same day. */
+  nowTime?: string;
   tasks: readonly Task[];
+}
+
+/** Berlin wall-clock date and time (HH:mm) for a moment. Use it as the one "now" for all overdue checks. */
+export function berlinClock(now: Date = new Date()): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((part) => part.type === type)!.value;
+  return {
+    date: `${get("year")}-${get("month")}-${get("day")}`,
+    time: `${get("hour")}:${get("minute")}`,
+  };
 }
 
 export function matchesView(
   view: TaskViewId,
   task: Task,
-  { me, today, tasks }: TaskContext,
+  { me, today, nowTime, tasks }: TaskContext,
 ): boolean {
   const relation = relationOf(task, me);
   switch (view) {
     case "active":
       return isActive(task);
     case "overdue": // My overdue: owner = me and deadline passed (§24)
-      return task.ownerId === me && isOverdue(task, today);
+      return task.ownerId === me && isOverdue(task, today, nowTime);
     case "waiting": // Waiting for others
       return relation === "waiting-for-others" && isActive(task);
     case "waiting-me": // Others waiting for me
@@ -246,12 +266,13 @@ export function deriveAttention(
   me: string,
   today: string,
   labels: { overdue: (days: number) => string; due: (date: string) => string },
+  nowTime?: string,
 ): AttentionItem[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   return items.map((item) => {
     const task = byId.get(item.id);
     if (item.kind === "calendar" || !task || !isActive(task)) return item;
-    if (task.ownerId === me && isOverdue(task, today))
+    if (task.ownerId === me && isOverdue(task, today, nowTime))
       return {
         ...item,
         kind: "overdue" as const,
@@ -268,6 +289,70 @@ export function deriveAttention(
       };
     return item;
   });
+}
+
+/**
+ * Calendar-conflict warnings for the Attention list and the bell, from the SAME pairs the Calendar highlights
+ * (see conflictPairs). They are derived, never stored, so they vanish when the overlap is resolved.
+ */
+export function conflictItems(
+  pairs: readonly { id: string; first: TimelineItem; second: TimelineItem }[],
+  me: string,
+  labels: {
+    title: (first: string, second: string) => string;
+    description: (first: TimelineItem, second: TimelineItem) => string;
+  },
+): AttentionItem[] {
+  return pairs.map(({ id, first, second }) => ({
+    id,
+    title: labels.title(first.title, second.title),
+    kind: "calendar" as const,
+    label: "Calendar conflict",
+    description: labels.description(first, second),
+    projectId: first.projectId ?? second.projectId,
+    assigneeId: me,
+    priority: "high" as const,
+    dueDate: first.date,
+  }));
+}
+
+/** Overview counts from the FULL task list (Overview items, workspace tasks and edits alike). */
+export function taskMetrics(
+  tasks: readonly Task[],
+  schedule: readonly TimelineItem[],
+  referenceDate: string,
+) {
+  const reference = noon(referenceDate);
+  const open = tasks.filter(isActive).length;
+  return {
+    open,
+    // "Resolved" = completed or cancelled, i.e. no longer active.
+    resolved: tasks.length - open,
+    // Provenance, not state: tasks created with the Add task button this session.
+    captured: tasks.filter((task) => task.source === "capture").length,
+    deadlines: schedule.filter(
+      (item) =>
+        item.kind === "deadline" &&
+        noon(item.date) >= reference &&
+        noon(item.date) < reference + 7 * 86400000,
+    ).length,
+  };
+}
+
+/** Open / overdue task counts for one project, from the full task list. */
+export function projectCounts(
+  projectId: string,
+  tasks: readonly Task[],
+  today: string,
+  nowTime?: string,
+) {
+  const open = tasks.filter(
+    (task) => task.projectId === projectId && isActive(task),
+  );
+  return {
+    open: open.length,
+    overdue: open.filter((task) => isOverdue(task, today, nowTime)).length,
+  };
 }
 
 export type AlertReason = "overdue" | "follow-up" | "important" | "upcoming";
