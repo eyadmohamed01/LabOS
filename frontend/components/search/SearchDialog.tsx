@@ -24,9 +24,9 @@ import type {
 } from "../../types/dashboard";
 import { statusLabels, taskDetail } from "../../lib/taskDetail";
 import type { Task } from "../../types/tasks";
-import { Dialog } from "./Dialog";
-import { Icon } from "./Icon";
-import { useLocale } from "./LocaleProvider";
+import { Dialog } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { useLocale } from "../providers/LocaleProvider";
 
 interface IndexedItem extends SearchDocument {
   detail: ItemDetail;
@@ -62,7 +62,7 @@ export function SearchDialog({
   onSelect,
   projects,
   timelineItems,
-  extraTasks = [],
+  tasks,
 }: {
   items: AttentionItem[];
   completedIds: ReadonlySet<string>;
@@ -70,8 +70,8 @@ export function SearchDialog({
   onSelect: (detail: ItemDetail) => void;
   projects: Project[];
   timelineItems: TimelineItem[];
-  /** Fully specified workspace tasks (current statuses applied). Overview items are not repeated here. */
-  extraTasks?: Task[];
+  /** Shared workspace task projection. Overview records are indexed above. */
+  tasks: Task[];
 }) {
   const { t, text, locale, formatDate } = useLocale();
   const [query, setQuery] = useState("");
@@ -95,7 +95,7 @@ export function SearchDialog({
         labels: `${item.label} ${text(item.label)} ${item.priority ?? "normal"} ${text(item.priority ?? "normal")}`,
         detail: attentionDetail(item, locale),
       })),
-      ...extraTasks
+      ...tasks
         .filter((task) => !items.some((item) => item.id === task.id))
         .map((task): IndexedItem => ({
           id: `task-${task.id}`,
@@ -140,7 +140,7 @@ export function SearchDialog({
     [
       items,
       completedIds,
-      extraTasks,
+      tasks,
       projects,
       timelineItems,
       locale,

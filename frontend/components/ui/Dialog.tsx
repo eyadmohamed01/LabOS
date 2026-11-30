@@ -1,5 +1,5 @@
 "use client";
-import { useLocale } from "./LocaleProvider";
+import { useLocale } from "../providers/LocaleProvider";
 
 import {
   useEffect,

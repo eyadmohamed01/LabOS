@@ -1,20 +1,12 @@
-import type { Section } from "../../types/dashboard";
+import Link from "next/link";
+import type { DashboardPreview } from "../../lib/dashboardPreview";
+import { overviewPath, workspaceHref, workspaceNavigation } from "../../lib/workspaceRoutes";
+import type { Project, Section } from "../../types/dashboard";
 import { currentUserId, workspaceShortName } from "../../lib/dashboardData";
 import { getPerson } from "../../lib/dashboard";
-import { Icon } from "./Icon";
-import { Avatar } from "./Primitives";
-import { useLocale } from "./LocaleProvider";
-import type { Project } from "../../types/dashboard";
-
-const navigation: { id: Section; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "projects", label: "Projects" },
-  { id: "tasks", label: "Tasks" },
-  { id: "calendar", label: "Calendar" },
-  { id: "people", label: "People" },
-  { id: "decisions", label: "Decisions" },
-  { id: "documents", label: "Documents" },
-];
+import { Icon } from "../ui/Icon";
+import { Avatar } from "../ui/Primitives";
+import { useLocale } from "../providers/LocaleProvider";
 
 export function Sidebar({
   open,
@@ -22,6 +14,7 @@ export function Sidebar({
   onProject,
   onClose,
   section,
+  preview,
   onNavigate,
   projects,
   memberCount,
@@ -31,8 +24,9 @@ export function Sidebar({
   attentionCount: number;
   onProject: (id: string) => void;
   onClose: () => void;
-  section: Section;
-  onNavigate: (section: Section) => void;
+  section?: Section;
+  preview: DashboardPreview;
+  onNavigate: (href: string) => void;
   projects: Project[];
   memberCount: number;
   firstUse?: boolean;
@@ -47,13 +41,10 @@ export function Sidebar({
       aria-modal={open ? true : undefined}
     >
       <div className="brand-row">
-        <a
-          href="#overview"
+        <Link
+          href={workspaceHref(overviewPath, preview)}
           className="brand"
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate("overview");
-          }}
+          onNavigate={() => onNavigate(overviewPath)}
           aria-label={t("LabOS overview")}
         >
           <span className="brand-mark" aria-hidden="true">
@@ -66,7 +57,7 @@ export function Sidebar({
             Lab<span className="brand-accent">OS</span>
             <span className="brand-period">.</span>
           </span>
-        </a>
+        </Link>
         <button
           className="icon-button mobile-close"
           onClick={onClose}
@@ -84,24 +75,36 @@ export function Sidebar({
       </div>
       <p className="sidebar-label">{t("WORKSPACE")}</p>
       <nav aria-label={t("Main navigation")}>
-        {navigation.map(({ id, label }) => {
-          const available = id === "overview" || id === "tasks";
+        {workspaceNavigation.map(({ id, label, href }) => {
           const active = id === section;
+          if (!href)
+            return (
+              <button
+                key={id}
+                type="button"
+                className="nav-item nav-disabled"
+                title={t("Not available in this preview")}
+                disabled
+              >
+                <Icon name={id} size={19} />
+                <span>{t(label)}</span>
+              </button>
+            );
+
           return (
-            <button
+            <Link
               key={id}
-              className={`nav-item${active ? " nav-active" : available ? "" : " nav-disabled"}`}
+              href={workspaceHref(href, preview)}
+              className={`nav-item${active ? " nav-active" : ""}`}
               aria-current={active ? "page" : undefined}
-              disabled={!available}
-              title={!available ? t("Not available in this preview") : undefined}
-              onClick={() => onNavigate(id)}
+              onNavigate={() => onNavigate(href)}
             >
               <Icon name={id} size={19} />
-              <span>{text(label)}</span>
+              <span>{t(label)}</span>
               {id === "tasks" && (
                 <span className="nav-count">{attentionCount}</span>
               )}
-            </button>
+            </Link>
           );
         })}
       </nav>

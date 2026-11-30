@@ -6,7 +6,6 @@ import { attentionDetail, getPerson } from "../../lib/dashboard";
 import { currentUserId, workspaceDate } from "../../lib/dashboardData";
 import type { TranslationKey } from "../../lib/i18n";
 import {
-  attentionToTask,
   byDeadline,
   byNewest,
   isActive,
@@ -26,9 +25,9 @@ import type {
   Project,
 } from "../../types/dashboard";
 import type { Task, TaskStatus, TaskViewId } from "../../types/tasks";
-import { Icon } from "./Icon";
-import { useLocale } from "./LocaleProvider";
-import { Avatar, ProjectLabel } from "./Primitives";
+import { Icon } from "../ui/Icon";
+import { useLocale } from "../providers/LocaleProvider";
+import { Avatar, ProjectLabel } from "../ui/Primitives";
 
 type SortMode = "deadline" | "newest" | "title";
 
@@ -77,22 +76,17 @@ const statusKeys: Record<TaskStatus, TranslationKey> = {
 const firstName = (id: string) => getPerson(id)?.name.split(" ")[0] ?? "";
 
 export function TasksView({
+  tasks,
   items,
-  completedIds,
-  seedTasks,
-  statusOverrides,
   projects,
   people,
   onToggle,
   onDetail,
   onAddTask,
 }: {
-  /** Overview sample/captured items. Calendar warnings are not tasks and are skipped. */
+  tasks: Task[];
+  /** Supplies the existing detail view for Overview items. */
   items: AttentionItem[];
-  completedIds: ReadonlySet<string>;
-  /** Fully specified tasks (owner, requester, status…). Pass [] for a fresh workspace. */
-  seedTasks: Task[];
-  statusOverrides: Readonly<Record<string, TaskStatus>>;
   projects: Project[];
   /** Workspace members for the Person filter. Pass [] for a fresh workspace. */
   people: Person[];
@@ -114,20 +108,6 @@ export function TasksView({
     () => new Map(items.map((item) => [item.id, item])),
     [items],
   );
-  const tasks = useMemo<Task[]>(
-    () => [
-      ...items
-        .filter((item) => item.kind !== "calendar")
-        .map((item) =>
-          attentionToTask(item, completedIds.has(item.id), me, today),
-        ),
-      ...seedTasks.map((task) => ({
-        ...task,
-        status: statusOverrides[task.id] ?? task.status,
-      })),
-    ],
-    [items, completedIds, seedTasks, statusOverrides, me, today],
-  );
   const context: TaskContext = { me, today, tasks };
 
   const scoped = useMemo(() => {
@@ -143,7 +123,6 @@ export function TasksView({
         `${task.title} ${task.description}`.toLowerCase().includes(needle)
       );
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks, query, project, person]);
 
   const counts = Object.fromEntries(
@@ -154,13 +133,12 @@ export function TasksView({
   ) as Record<TaskViewId, number>;
 
   const visible = useMemo(() => {
-    const list = scoped.filter((task) => matchesView(view, task, context));
+    const list = scoped.filter((task) => matchesView(view, task, { me, today, tasks }));
     if (sort === "title")
       return [...list].sort((a, b) => a.title.localeCompare(b.title, locale));
     if (sort === "deadline") return [...list].sort(byDeadline);
     return [...list].sort(byNewest);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scoped, view, sort, locale]);
+  }, [scoped, view, sort, locale, me, today, tasks]);
 
   const listRef = useAnimatedList<HTMLUListElement>(
     visible.map((task) => `${task.id}:${task.status}`).join("|"),

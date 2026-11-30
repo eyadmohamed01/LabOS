@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { parseTheme, themeStorageKey, type Theme } from "../../lib/theme";
-import { Icon } from "./Icon";
-import { useLocale } from "./LocaleProvider";
+import { Icon } from "../ui/Icon";
+import { useLocale } from "../providers/LocaleProvider";
 
 export function ThemeToggle() {
   const { t } = useLocale();
