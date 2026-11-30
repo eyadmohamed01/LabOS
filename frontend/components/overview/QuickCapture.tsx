@@ -1,9 +1,9 @@
 "use client";
-import { useLocale } from "./LocaleProvider";
+import { useLocale } from "../providers/LocaleProvider";
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Project } from "../../types/dashboard";
-import { Icon } from "./Icon";
+import { Icon } from "../ui/Icon";
 
 export function QuickCapture({
   inputRef,

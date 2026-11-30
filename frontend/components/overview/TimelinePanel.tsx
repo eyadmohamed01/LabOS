@@ -1,12 +1,12 @@
 "use client";
-import { useLocale } from "./LocaleProvider";
+import { useLocale } from "../providers/LocaleProvider";
 
 import { useState, type ReactNode } from "react";
 import { addDays, timelineDetail, timelinePeriod } from "../../lib/dashboard";
 import { currentUserId, workspaceDate } from "../../lib/dashboardData";
 import { conflictingEvents } from "../../lib/dashboardInsights";
 import type { ItemDetail, TimelineItem } from "../../types/dashboard";
-import { Icon } from "./Icon";
+import { Icon } from "../ui/Icon";
 
 const periods = ["Today", "Tomorrow", "Coming up", "Later"] as const;
 

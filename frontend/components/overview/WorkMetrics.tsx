@@ -1,9 +1,9 @@
 import type { AttentionItem, TimelineItem } from "../../types/dashboard";
 import { overviewMetrics, openTasks } from "../../lib/dashboardInsights";
 import { people } from "../../lib/dashboardData";
-import { useLocale } from "./LocaleProvider";
-import { Avatar } from "./Primitives";
-import { Icon, type IconName } from "./Icon";
+import { useLocale } from "../providers/LocaleProvider";
+import { Avatar } from "../ui/Primitives";
+import { Icon, type IconName } from "../ui/Icon";
 import type { TranslationKey } from "../../lib/i18n";
 
 interface MetricsProps {

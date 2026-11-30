@@ -1,5 +1,5 @@
 "use client";
-import { useLocale } from "./LocaleProvider";
+import { useLocale } from "../providers/LocaleProvider";
 
 import { useState, type ReactNode } from "react";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
@@ -9,8 +9,8 @@ import type {
   ItemDetail,
 } from "../../types/dashboard";
 import { attentionDetail } from "../../lib/dashboard";
-import { Icon } from "./Icon";
-import { Avatar, ProjectLabel } from "./Primitives";
+import { Icon } from "../ui/Icon";
+import { Avatar, ProjectLabel } from "../ui/Primitives";
 
 const filters: { id: "all" | AttentionKind; label: string }[] = [
   { id: "all", label: "All" },

@@ -24,9 +24,9 @@ import type {
 } from "../../types/dashboard";
 import { statusLabels, taskDetail } from "../../lib/taskDetail";
 import type { Task } from "../../types/tasks";
-import { Dialog } from "./Dialog";
-import { Icon } from "./Icon";
-import { useLocale } from "./LocaleProvider";
+import { Dialog } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { useLocale } from "../providers/LocaleProvider";
 
 interface IndexedItem extends SearchDocument {
   detail: ItemDetail;

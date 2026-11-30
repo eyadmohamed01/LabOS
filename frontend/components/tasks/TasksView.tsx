@@ -26,9 +26,9 @@ import type {
   Project,
 } from "../../types/dashboard";
 import type { Task, TaskStatus, TaskViewId } from "../../types/tasks";
-import { Icon } from "./Icon";
-import { useLocale } from "./LocaleProvider";
-import { Avatar, ProjectLabel } from "./Primitives";
+import { Icon } from "../ui/Icon";
+import { useLocale } from "../providers/LocaleProvider";
+import { Avatar, ProjectLabel } from "../ui/Primitives";
 
 type SortMode = "deadline" | "newest" | "title";
 

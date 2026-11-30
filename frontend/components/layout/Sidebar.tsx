@@ -1,9 +1,9 @@
 import type { Section } from "../../types/dashboard";
 import { currentUserId, workspaceShortName } from "../../lib/dashboardData";
 import { getPerson } from "../../lib/dashboard";
-import { Icon } from "./Icon";
-import { Avatar } from "./Primitives";
-import { useLocale } from "./LocaleProvider";
+import { Icon } from "../ui/Icon";
+import { Avatar } from "../ui/Primitives";
+import { useLocale } from "../providers/LocaleProvider";
 import type { Project } from "../../types/dashboard";
 
 const navigation: { id: Section; label: string }[] = [

@@ -16,22 +16,22 @@ import {
   people,
 } from "../../lib/dashboardData";
 import type { AttentionItem, ItemDetail, Section } from "../../types/dashboard";
-import { ActiveProjects } from "./ActiveProjects";
-import { AttentionPanel } from "./AttentionPanel";
-import { Dialog } from "./Dialog";
-import { Icon } from "./Icon";
-import { LocaleProvider, useLocale } from "./LocaleProvider";
-import { ProjectLabel } from "./Primitives";
-import { QuickCapture } from "./QuickCapture";
-import { SearchDialog } from "./SearchDialog";
-import { Sidebar } from "./Sidebar";
-import { TimelinePanel } from "./TimelinePanel";
-import { TasksView } from "./TasksView";
+import { ActiveProjects } from "../overview/ActiveProjects";
+import { AttentionPanel } from "../overview/AttentionPanel";
+import { Dialog } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { LocaleProvider, useLocale } from "../providers/LocaleProvider";
+import { ProjectLabel } from "../ui/Primitives";
+import { QuickCapture } from "../overview/QuickCapture";
+import { SearchDialog } from "../search/SearchDialog";
+import { Sidebar } from "../layout/Sidebar";
+import { TimelinePanel } from "../overview/TimelinePanel";
+import { TasksView } from "../tasks/TasksView";
 import { workspaceTasks } from "../../lib/taskData";
 import type { TaskStatus } from "../../types/tasks";
-import { WorkInsights, WorkMetrics } from "./WorkMetrics";
-import { ThemeToggle } from "./ThemeToggle";
-import { EmptyDashboard } from "./EmptyDashboard";
+import { WorkInsights, WorkMetrics } from "../overview/WorkMetrics";
+import { ThemeToggle } from "../layout/ThemeToggle";
+import { EmptyDashboard } from "../overview/EmptyDashboard";
 import type { DashboardPreview } from "../../lib/dashboardPreview";
 import { createCaptureId } from "../../lib/captureId";
 

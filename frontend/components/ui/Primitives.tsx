@@ -1,5 +1,5 @@
 import { getPerson, getProject } from "../../lib/dashboard";
-import { useLocale } from "./LocaleProvider";
+import { useLocale } from "../providers/LocaleProvider";
 
 export function Avatar({
   personId,
