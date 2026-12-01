@@ -57,6 +57,7 @@ interface WorkspaceContextValue {
   notice: Notice | null;
   undoNotice: () => void;
   dismissNotice: () => void;
+  showNotice: (message: string) => void;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
@@ -254,6 +255,7 @@ export function WorkspaceProvider({
         notice,
         undoNotice,
         dismissNotice: () => setNotice(null),
+        showNotice: (message) => setNotice({ message }),
       }}
     >
       {children}

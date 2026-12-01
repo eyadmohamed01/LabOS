@@ -7,6 +7,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 export function TopBar({
   pageTitle,
+  parentLabel,
   menuRef,
   navigationOpen,
   hasNotifications,
@@ -15,6 +16,7 @@ export function TopBar({
   onOpenNotifications,
 }: {
   pageTitle: string;
+  parentLabel?: string;
   menuRef: RefObject<HTMLButtonElement | null>;
   navigationOpen: boolean;
   hasNotifications: boolean;
@@ -38,6 +40,12 @@ export function TopBar({
         </button>
         <span className="breadcrumb-workspace">{t("Workspace")}</span>
         <Icon name="chevron" size={13} />
+        {parentLabel && (
+          <>
+            <span className="breadcrumb-workspace">{parentLabel}</span>
+            <Icon name="chevron" size={13} />
+          </>
+        )}
         <span>{pageTitle}</span>
       </div>
       <div className="topbar-controls">
