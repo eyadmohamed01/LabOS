@@ -10,8 +10,6 @@ const german = {
   "Dashboard preview": "Dashboard-Vorschau",
   "Populated Dashboard": "Dashboard mit Beispieldaten",
   "Empty Dashboard": "Leeres Dashboard",
-  Professor: "Professor/in",
-  "Your workspace": "Ihr Arbeitsbereich",
   "No projects yet": "Noch keine Projekte",
   "Set up your workspace": "Arbeitsbereich einrichten",
   "Start with a task. Projects and calendar connections can be added when those features become available.":
@@ -254,6 +252,183 @@ const german = {
   "Requested by": "Angefordert von",
   "Linked event": "Verknüpfter Termin",
   "No description.": "Keine Beschreibung.",
+  // Profile settings
+  "Profile settings":
+    "Profileinstellungen",
+  "Settings":
+    "Einstellungen",
+  "Profile unavailable":
+    "Profil nicht verfügbar",
+  "Loading profile…":
+    "Profil wird geladen …",
+  "Your profile could not be loaded. The rest of the workspace is still available.":
+    "Ihr Profil konnte nicht geladen werden. Der übrige Arbeitsbereich ist weiterhin verfügbar.",
+  "Try again":
+    "Erneut versuchen",
+  "Profile settings are a preview. Changes are simulated, last until you refresh the page and do not update a real account.":
+    "Die Profileinstellungen sind eine Vorschau. Änderungen werden simuliert, gelten bis zum Neuladen der Seite und ändern kein echtes Konto.",
+  "Personal information":
+    "Persönliche Angaben",
+  "Your name and picture identify you in the workspace.":
+    "Ihr Name und Ihr Bild kennzeichnen Sie im Arbeitsbereich.",
+  "Academic title":
+    "Akademischer Titel",
+  "For example Dr. or Prof. Dr.":
+    "Zum Beispiel Dr. oder Prof. Dr.",
+  "First name":
+    "Vorname",
+  "Last name":
+    "Nachname",
+  "Optional":
+    "Optional",
+  "Enter your first name.":
+    "Geben Sie Ihren Vornamen ein.",
+  "Enter your last name.":
+    "Geben Sie Ihren Nachnamen ein.",
+  "Use at most {count} characters.":
+    "Verwenden Sie höchstens {count} Zeichen.",
+  "Profile picture":
+    "Profilbild",
+  "Upload picture":
+    "Bild hochladen",
+  "Change picture":
+    "Bild ändern",
+  "Remove picture":
+    "Bild entfernen",
+  "JPEG, PNG or WebP, up to 2 MB. Without a picture, your initials are shown.":
+    "JPEG, PNG oder WebP, bis 2 MB. Ohne Bild werden Ihre Initialen angezeigt.",
+  "New picture selected. Save to apply it.":
+    "Neues Bild ausgewählt. Speichern Sie, um es zu übernehmen.",
+  "The picture will be removed when you save.":
+    "Das Bild wird beim Speichern entfernt.",
+  "Choose a JPEG, PNG or WebP image.":
+    "Wählen Sie ein JPEG-, PNG- oder WebP-Bild.",
+  "Choose an image smaller than 2 MB.":
+    "Wählen Sie ein Bild unter 2 MB.",
+  "The selected file is empty.":
+    "Die ausgewählte Datei ist leer.",
+  "Personal information saved for this session. No account data was changed.":
+    "Persönliche Angaben für diese Sitzung gespeichert. Es wurden keine Kontodaten geändert.",
+  "Professional information":
+    "Berufliche Angaben",
+  "Describes your position so colleagues can identify you. It does not change your access or permissions.":
+    "Beschreibt Ihre Position, damit Kolleginnen und Kollegen Sie zuordnen können. Ihr Zugriff und Ihre Berechtigungen ändern sich dadurch nicht.",
+  "Professional role":
+    "Berufliche Rolle",
+  "For example Professor, PhD Student or Research Assistant.":
+    "Zum Beispiel Professor/in, Doktorand/in oder wissenschaftliche Hilfskraft.",
+  "The group or lab you work in, as you would like it shown.":
+    "Die Gruppe oder das Labor, in dem Sie arbeiten, so wie es angezeigt werden soll.",
+  "Enter your professional role.":
+    "Geben Sie Ihre berufliche Rolle ein.",
+  "Professional information saved for this session. No account data was changed.":
+    "Berufliche Angaben für diese Sitzung gespeichert. Es wurden keine Kontodaten geändert.",
+  "Email address":
+    "E-Mail-Adresse",
+  "The address you use to sign in and receive notifications.":
+    "Die Adresse, mit der Sie sich anmelden und Benachrichtigungen erhalten.",
+  "Current email address":
+    "Aktuelle E-Mail-Adresse",
+  "Verified":
+    "Bestätigt",
+  "Not verified":
+    "Nicht bestätigt",
+  "Requested new address":
+    "Angeforderte neue Adresse",
+  "Awaiting confirmation":
+    "Bestätigung ausstehend",
+  "Withdraw request":
+    "Anfrage zurückziehen",
+  "Withdrawing…":
+    "Wird zurückgezogen …",
+  "The request could not be withdrawn. Try again.":
+    "Die Anfrage konnte nicht zurückgezogen werden. Versuchen Sie es erneut.",
+  "New email address":
+    "Neue E-Mail-Adresse",
+  "Enter a new email address.":
+    "Geben Sie eine neue E-Mail-Adresse ein.",
+  "Enter a valid email address, for example name@university.edu.":
+    "Geben Sie eine gültige E-Mail-Adresse ein, zum Beispiel name@university.edu.",
+  "This is already your current email address.":
+    "Das ist bereits Ihre aktuelle E-Mail-Adresse.",
+  "A confirmation for this address is already pending.":
+    "Für diese Adresse steht bereits eine Bestätigung aus.",
+  "If confirmation is required, a link is sent to the new address. Your current address stays in use until the new one is confirmed. In this preview, no email is sent.":
+    "Falls eine Bestätigung erforderlich ist, wird ein Link an die neue Adresse gesendet. Ihre aktuelle Adresse bleibt in Gebrauch, bis die neue bestätigt ist. In dieser Vorschau wird keine E-Mail gesendet.",
+  "Request email change":
+    "E-Mail-Änderung anfordern",
+  "Email change requested for this session. No confirmation email was sent.":
+    "E-Mail-Änderung für diese Sitzung angefordert. Es wurde keine Bestätigungs-E-Mail gesendet.",
+  "Pending email change withdrawn.":
+    "Ausstehende E-Mail-Änderung zurückgezogen.",
+  "Password":
+    "Passwort",
+  "Change the password you use to sign in to LabOS.":
+    "Ändern Sie das Passwort, mit dem Sie sich bei LabOS anmelden.",
+  "Current password":
+    "Aktuelles Passwort",
+  "New password":
+    "Neues Passwort",
+  "Confirm new password":
+    "Neues Passwort bestätigen",
+  "Show password":
+    "Passwort anzeigen",
+  "Hide password":
+    "Passwort verbergen",
+  "Enter your current password.":
+    "Geben Sie Ihr aktuelles Passwort ein.",
+  "Enter a new password.":
+    "Geben Sie ein neues Passwort ein.",
+  "Use at least {count} characters.":
+    "Verwenden Sie mindestens {count} Zeichen.",
+  "Choose a password that differs from your current one.":
+    "Wählen Sie ein Passwort, das sich von Ihrem aktuellen unterscheidet.",
+  "Confirm your new password.":
+    "Bestätigen Sie Ihr neues Passwort.",
+  "The passwords do not match.":
+    "Die Passwörter stimmen nicht überein.",
+  "Password requirements":
+    "Passwortanforderungen",
+  "At least {count} characters":
+    "Mindestens {count} Zeichen",
+  "Different from your current password":
+    "Anders als Ihr aktuelles Passwort",
+  "Confirmation matches":
+    "Bestätigung stimmt überein",
+  "Met":
+    "Erfüllt",
+  "Not met yet":
+    "Noch nicht erfüllt",
+  "Password changes are simulated in this preview. Your current password is not checked and your sign-in password stays the same.":
+    "Passwortänderungen werden in dieser Vorschau simuliert. Ihr aktuelles Passwort wird nicht geprüft und Ihr Anmeldepasswort bleibt unverändert.",
+  "Update password":
+    "Passwort aktualisieren",
+  "Password change simulated. Your current password was not checked and no account password was changed.":
+    "Passwortänderung simuliert. Ihr aktuelles Passwort wurde nicht geprüft und kein Kontopasswort wurde geändert.",
+  "Save changes":
+    "Änderungen speichern",
+  "Cancel":
+    "Abbrechen",
+  "Saving…":
+    "Wird gespeichert …",
+  "The simulated request failed. Your entries are kept, so you can try again.":
+    "Die simulierte Anfrage ist fehlgeschlagen. Ihre Eingaben bleiben erhalten, sodass Sie es erneut versuchen können.",
+  "Discard unsaved changes?":
+    "Ungespeicherte Änderungen verwerfen?",
+  "You have changes on this page that have not been saved. If you leave now, they will be lost.":
+    "Auf dieser Seite gibt es ungespeicherte Änderungen. Wenn Sie die Seite jetzt verlassen, gehen sie verloren.",
+  "Keep editing":
+    "Weiter bearbeiten",
+  "Discard changes":
+    "Änderungen verwerfen",
+  "Saving your changes":
+    "Ihre Änderungen werden gespeichert",
+  "Your changes are still being saved. You will continue as soon as saving is finished.":
+    "Ihre Änderungen werden noch gespeichert. Sie werden weitergeleitet, sobald das Speichern abgeschlossen ist.",
+  "Stay on this page":
+    "Auf dieser Seite bleiben",
+  "The image could not be read. Choose a different file.":
+    "Das Bild konnte nicht gelesen werden. Wählen Sie eine andere Datei.",
 } as const;
 
 export type TranslationKey = keyof typeof german;
