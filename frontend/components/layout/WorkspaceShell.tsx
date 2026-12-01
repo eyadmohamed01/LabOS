@@ -4,9 +4,10 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { workspaceDate } from "../../lib/dashboardData";
 import { readDashboardPreview, type DashboardPreview } from "../../lib/dashboardPreview";
-import { workspaceNavigation } from "../../lib/workspaceRoutes";
+import { findWorkspaceRoute } from "../../lib/workspaceRoutes";
 import { QuickCapture } from "../overview/QuickCapture";
 import { useLocale } from "../providers/LocaleProvider";
+import { useNavigationGuard } from "../providers/NavigationGuardProvider";
 import { useWorkspace, WorkspaceProvider } from "../providers/WorkspaceProvider";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
@@ -38,8 +39,9 @@ function DevelopmentWorkspace({ children }: { children: ReactNode }) {
 
 function WorkspaceFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  const route = workspaceNavigation.find((entry) => entry.href === pathname);
+  const route = findWorkspaceRoute(pathname);
   const { t, formatDate } = useLocale();
+  const { confirmNavigation } = useNavigationGuard();
   const {
     firstUse,
     preview,
@@ -88,9 +90,11 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
     window.history.replaceState(null, "", url);
   }
 
-  function onNavigate(href: string) {
+  // `href` is the complete destination, including the dashboard preview query.
+  function onNavigate(event: { preventDefault: () => void }, href: string) {
     setOverlay(null);
-    if (href !== pathname) return;
+    if (!confirmNavigation(event, href)) return;
+    if (new URL(href, window.location.href).pathname !== pathname) return;
     requestAnimationFrame(() => headingRef.current?.focus({ preventScroll: true }));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -202,6 +206,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
       <div className="main-shell" inert={navigationOpen}>
         <TopBar
           pageTitle={pageTitle}
+          parentLabel={route?.parentLabel && t(route.parentLabel)}
           menuRef={menuRef}
           navigationOpen={navigationOpen}
           hasNotifications={unresolvedCount > 0}
@@ -251,7 +256,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
               </p>
             </div>
           )}
-          {route && (
+          {route?.quickCapture && (
             <QuickCapture
               key={preview}
               projects={activeProjects}

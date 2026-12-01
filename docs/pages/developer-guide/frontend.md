@@ -32,12 +32,12 @@ npm run dev -- --hostname 0.0.0.0 --port 3000 --webpack
 
 ## Workspace architecture
 
-The `app/(workspace)/` group serves `/overview` and `/tasks`. The shared layout stays mounted during sidebar navigation. Add implemented workspace pages inside this group. Register their links in `frontend/lib/workspaceRoutes.ts` and keep route files focused on composing feature components.
+The `app/(workspace)/` group serves `/overview`, `/tasks` and `/settings/profile`. The shared layout stays mounted during sidebar navigation. Add implemented workspace pages inside this group. Register them in `workspaceRoutes` in `frontend/lib/workspaceRoutes.ts`. Its `sidebar` flag controls whether a route is a main navigation item, and `quickCapture` controls Quick Capture above the page. Keep route files focused on composing feature components.
 
 | Path | Responsibility |
 | --- | --- |
 | `components/layout/` | Workspace structure, sidebar links, top bar, theme, and shared overlays |
-| `components/providers/` | Locale and the shared workspace session |
+| `components/providers/` | Locale, the shared workspace session, the account profile, and the unsaved-changes guard |
 | `components/overview/` | Attention, Timeline, projects, metrics, and Quick Capture |
 | `components/tasks/` and `components/search/` | Task views and workspace search |
 | `components/ui/` | Dialogs, icons, and shared UI primitives |
@@ -49,7 +49,7 @@ The development preview is selected with `?dashboard=empty`. The sidebar carries
 ## Feature integration
 
 - Calendar owns `app/(workspace)/calendar/page.tsx` and `components/calendar/`. When integrating it, use the displayed workspace schedule and task projection from the shared provider. Put event updates and related task deadline updates at that same boundary.
-- Profile owns `app/(workspace)/settings/profile/page.tsx` and `components/profile/`. Connect the sidebar profile entry once the route is available.
+- Profile owns `app/(workspace)/settings/profile/page.tsx` and `components/profile/`. The sidebar profile area opens the page. It is frontend only: `ProfileProvider` uses the mock `ProfileService` in `lib/profileService.ts`, and every change is simulated for the session. During backend integration, replace the mock with a REST implementation of the same interface. The details and limitations are in `frontend/README.md`.
 - Authentication pages belong under `app/(auth)/`, outside the workspace shell. Connect access checks at the workspace layout boundary once shared session handling is available.
 
 ## Dependencies

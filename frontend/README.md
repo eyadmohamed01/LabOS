@@ -2,7 +2,7 @@
 
 Next.js application for LabOS, written in React and TypeScript.
 
-The operational dashboard opens at `/overview` and the task dashboard at `/tasks`. Both routes share the workspace layout. Opening `/` redirects to Overview. Other sidebar sections are disabled until their features are available.
+The operational dashboard opens at `/overview`, the task dashboard at `/tasks`, and Profile Settings at `/settings/profile`. All three routes share the workspace layout. Opening `/` redirects to Overview. Other sidebar sections are disabled until their features are available.
 
 Run it from the repository root:
 
@@ -50,6 +50,25 @@ Sidebar → **Tasks** opens `/tasks`, built from the Implementation Brief (§8�
 - `lib/taskData.ts` is fictional sample data covering every rule. `components/tasks/TasksView.tsx` receives the shared `Task[]` projection, so an API adapter can replace the sample data at the provider boundary. `attentionToTask` converts Overview items and treats follow-ups owned by someone else as "waiting for".
 - Not yet implemented: creating tasks with owner/requester/deadline (Quick Capture still creates simple tasks), the "Reply received" action, event-relative deadlines (data model only), and status changes other than resolve/reopen.
 - Tests: `node --test tests/tasks.test.mjs`.
+
+## Profile settings
+
+Select the user profile area at the bottom-left of the sidebar to open `/settings/profile`. The page has no separate navigation item. It shows **Workspace › Settings › Profile settings** in the breadcrumb and has no Quick Capture.
+
+**Frontend only.** Every profile operation is simulated. Nothing is sent to the backend or Supabase, no emails are sent, and no account data or password changes. Saved changes last until the page is refreshed.
+
+- **Route metadata.** `lib/workspaceRoutes.ts` lists every workspace route with its label, an optional breadcrumb parent, and two flags: `sidebar` (whether the route is a main navigation item) and `quickCapture`. `workspaceNavigation` is derived from that list.
+- **State.** `components/providers/ProfileProvider.tsx` holds the signed-in user's profile and is mounted in `app/(workspace)/layout.tsx`, above the dashboard preview. Both previews therefore show the same identity, and saved changes survive navigation between workspace routes. When an operation finishes, the provider merges only the fields it owns, so a save in one section never overwrites another section's changes. The sidebar shows the saved name, academic title, picture and professional role. Sample `Person` records, assignees and search are not linked to the profile yet.
+- **Data access.** `lib/profileService.ts` defines a `ProfileService` interface and the asynchronous mock. `lib/profileData.ts` is the fictional seed and `types/profile.ts` holds the contracts. `lib/profile.ts` contains pure validation and formatting helpers, including the configurable `minimumPasswordLength` (6, matching the current Supabase Authentication rule).
+- **Forms.** `components/profile/` contains four independent forms: personal information with the profile picture, professional information, email address, and password. Each has its own draft, validation, loading state and result. Reusable `TextField` and `PasswordField` live in `components/ui/FormField.tsx`; their styles are in the *Profile settings and reusable form fields* section of `app/globals.css`.
+- **Pictures.** JPEG, PNG and WebP up to 2 MB are previewed with local object URLs. They are never uploaded. A file must also decode as an image, so corrupted or mislabelled files are rejected. If an avatar image still fails to load, the initials are shown instead. Unsaved previews are released when a picture is replaced, removed or cancelled, or when the form closes. The saved picture is released when it is replaced or removed, or when the workspace layout unmounts.
+- **Email.** Requesting a change records a *pending* address. The current address and its verification status stay unchanged until a confirmation flow exists.
+- **Passwords.** Passwords exist only in the password form's state. They are cleared after a simulated update, on Cancel, and when leaving the page. They are never stored, logged or checked against real credentials.
+- **Professional information.** Role and research group are free text used only to identify the person. They do not affect permissions or group membership.
+- **Unsaved changes.** `components/providers/NavigationGuardProvider.tsx` guards sidebar links and the logo, and keeps the full destination, including `?dashboard=empty`. With unsaved edits, the shared dialog asks before discarding them. While a save is in progress, the dialog waits instead of offering to discard. Navigation continues automatically once the save succeeds; if it fails, the dialog asks about the unsaved edits. Refreshing or closing the tab triggers the browser's own warning. The decision rules are pure functions in `lib/navigationGuard.ts`. **Limitation:** browser Back/Forward between client routes cannot be intercepted without history manipulation, so unsaved drafts are discarded there.
+- **Simulated failures.** In development, append `?profileMock=fail` (for example `/settings/profile?profileMock=fail`) to make every simulated profile request fail, including the initial load. Forms keep their entries and can be resubmitted. Remove the parameter to succeed again.
+- **Backend integration.** Implement `ProfileService` with `fetch` calls based on `resolveApiBaseUrl()`, and create it in `ProfileProvider` instead of the mock. The forms only use the provider. Replace `AvatarChange.replace` with a multipart upload, and map `pendingEmail` and `emailVerified` to the Supabase confirmation flow.
+- **Tests.** `node --test tests/profile.test.mjs tests/workspaceRoutes.test.mjs tests/navigationGuard.test.mjs`.
 
 ## Empty dashboard preview
 

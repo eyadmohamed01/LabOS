@@ -1,12 +1,19 @@
 import Link from "next/link";
 import type { DashboardPreview } from "../../lib/dashboardPreview";
-import { overviewPath, workspaceHref, workspaceNavigation } from "../../lib/workspaceRoutes";
-import type { Project, Section } from "../../types/dashboard";
-import { currentUserId, workspaceShortName } from "../../lib/dashboardData";
-import { getPerson } from "../../lib/dashboard";
+import {
+  overviewPath,
+  profileSettingsPath,
+  workspaceHref,
+  workspaceNavigation,
+  type WorkspaceRoute,
+} from "../../lib/workspaceRoutes";
+import type { Project } from "../../types/dashboard";
+import { workspaceShortName } from "../../lib/dashboardData";
+import { formatDisplayName, profileInitials } from "../../lib/profile";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/Primitives";
 import { useLocale } from "../providers/LocaleProvider";
+import { useProfile } from "../providers/ProfileProvider";
 
 export function Sidebar({
   open,
@@ -24,15 +31,20 @@ export function Sidebar({
   attentionCount: number;
   onProject: (id: string) => void;
   onClose: () => void;
-  section?: Section;
+  section?: WorkspaceRoute["id"];
   preview: DashboardPreview;
-  onNavigate: (href: string) => void;
+  onNavigate: (event: { preventDefault: () => void }, href: string) => void;
   projects: Project[];
   memberCount: number;
   firstUse?: boolean;
 }) {
   const { t, text } = useLocale();
-  const currentUser = getPerson(currentUserId);
+  // Links and guarded navigation share the complete URL, so the dashboard preview is kept.
+  const overviewHref = workspaceHref(overviewPath, preview);
+  const profileHref = workspaceHref(profileSettingsPath, preview);
+  const { profile, status } = useProfile();
+  const profileActive = section === "profile";
+  const displayName = profile ? formatDisplayName(profile) : "";
   return (
     <aside
       className={`sidebar${open ? " sidebar-open" : ""}`}
@@ -42,9 +54,9 @@ export function Sidebar({
     >
       <div className="brand-row">
         <Link
-          href={workspaceHref(overviewPath, preview)}
+          href={overviewHref}
           className="brand"
-          onNavigate={() => onNavigate(overviewPath)}
+          onNavigate={(event) => onNavigate(event, overviewHref)}
           aria-label={t("LabOS overview")}
         >
           <span className="brand-mark" aria-hidden="true">
@@ -91,13 +103,14 @@ export function Sidebar({
               </button>
             );
 
+          const destination = workspaceHref(href, preview);
           return (
             <Link
               key={id}
-              href={workspaceHref(href, preview)}
+              href={destination}
               className={`nav-item${active ? " nav-active" : ""}`}
               aria-current={active ? "page" : undefined}
-              onNavigate={() => onNavigate(href)}
+              onNavigate={(event) => onNavigate(event, destination)}
             >
               <Icon name={id} size={19} />
               <span>{t(label)}</span>
@@ -135,21 +148,34 @@ export function Sidebar({
                 })}
           </p>
         </div>
-        <div className="sidebar-profile">
-          {firstUse ? (
-            <span className="avatar tone-violet" aria-label={t("Professor")}>
-              P
-            </span>
+        <Link
+          href={profileHref}
+          className={`sidebar-profile${profileActive ? " sidebar-profile-active" : ""}`}
+          aria-current={profileActive ? "page" : undefined}
+          onNavigate={(event) => onNavigate(event, profileHref)}
+        >
+          {profile ? (
+            <Avatar
+              name={displayName}
+              initials={profileInitials(profile.firstName, profile.lastName)}
+              tone="violet"
+              imageSrc={profile.avatarUrl}
+              decorative
+            />
           ) : (
-            <Avatar personId={currentUserId} />
+            <span className="avatar avatar-placeholder" aria-hidden="true" />
           )}
           <div>
-            <strong>{firstUse ? t("Professor") : currentUser?.name}</strong>
-            <span>
-              {firstUse ? t("Your workspace") : text(currentUser?.role ?? "")}
-            </span>
+            <strong>
+              <span className="sr-only">{t("Profile settings")}: </span>
+              {profile
+                ? displayName
+                : t(status === "error" ? "Profile unavailable" : "Loading profile…")}
+            </strong>
+            {/* User-entered profile text is shown as written and never translated. */}
+            <span>{profile ? profile.professionalRole : t("Profile settings")}</span>
           </div>
-        </div>
+        </Link>
       </div>
     </aside>
   );
