@@ -61,10 +61,38 @@ export function minutesOf(time: string): number {
   return hours * 60 + minutes;
 }
 
+/** An event without an end time is treated as this long, for BOTH the layout and conflict detection. */
+export const DEFAULT_EVENT_MINUTES = 60;
+
+export interface EventInterval {
+  start: number;
+  end: number;
+  /** False when the end is missing or invalid and `end` is only an assumption (start + default length). */
+  endKnown: boolean;
+}
+
+/**
+ * The ONE interval an event occupies on its day (minutes since midnight), or null for all-day items.
+ * The calendar grid and the overlap rule both use it, so they can never disagree about what overlaps.
+ */
+export function eventInterval(
+  item: { time?: string; endTime?: string },
+  defaultMinutes = DEFAULT_EVENT_MINUTES,
+): EventInterval | null {
+  if (!item.time) return null;
+  const start = minutesOf(item.time);
+  const end = item.endTime ? minutesOf(item.endTime) : NaN;
+  return end > start
+    ? { start, end, endKnown: true }
+    : { start, end: start + defaultMinutes, endKnown: false };
+}
+
 export interface Placed<T> {
   item: T;
   start: number;
   end: number;
+  /** False when the end time is missing, so the block shows an assumed length. */
+  endKnown: boolean;
   /** Column inside an overlapping cluster, and how many columns that cluster has. */
   lane: number;
   lanes: number;
@@ -72,19 +100,17 @@ export interface Placed<T> {
 
 /**
  * Positions timed items of one day. Items without a start time are skipped (they belong
- * in the all-day row). Missing/invalid end times default to one hour. Overlapping items
- * share a cluster and are placed side by side.
+ * in the all-day row). Missing/invalid end times default to one hour (see eventInterval).
+ * Overlapping items share a cluster and are placed side by side.
  */
 export function layoutDay<T extends { time?: string; endTime?: string }>(
   items: readonly T[],
-  defaultMinutes = 60,
+  defaultMinutes = DEFAULT_EVENT_MINUTES,
 ): Placed<T>[] {
   const timed = items
-    .filter((item) => item.time)
-    .map((item) => {
-      const start = minutesOf(item.time!);
-      const end = item.endTime ? minutesOf(item.endTime) : start + defaultMinutes;
-      return { item, start, end: end > start ? end : start + defaultMinutes };
+    .flatMap((item) => {
+      const span = eventInterval(item, defaultMinutes);
+      return span ? [{ item, ...span }] : [];
     })
     .sort((a, b) => a.start - b.start || a.end - b.end);
 

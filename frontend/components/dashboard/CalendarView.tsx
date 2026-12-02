@@ -5,6 +5,7 @@ import {
   addDays,
   eventsOn,
   layoutDay,
+  minutesOf,
   monthGrid,
   sameMonth,
   startOfWeek,
@@ -12,8 +13,9 @@ import {
   weekDates,
   type CalendarMode,
 } from "../../lib/calendar";
-import { conflictingEvents } from "../../lib/dashboardInsights";
-import { isActive } from "../../lib/tasks";
+import { workspaceTime } from "../../lib/dashboardData";
+import { conflictPairs } from "../../lib/dashboardInsights";
+import { calendarDeadlines, isOverdue } from "../../lib/tasks";
 import type { TimelineItem } from "../../types/dashboard";
 import type { Task } from "../../types/tasks";
 import { Icon } from "./Icon";
@@ -40,6 +42,7 @@ export function CalendarView({
   onOpenEvent,
   onOpenTask,
   onAddEvent,
+  onAddTask,
 }: {
   events: TimelineItem[];
   tasks: Task[];
@@ -48,6 +51,8 @@ export function CalendarView({
   onOpenEvent: (event: TimelineItem) => void;
   onOpenTask: (task: Task) => void;
   onAddEvent: (date: string) => void;
+  /** Starts a new task whose deadline is the given day. */
+  onAddTask: (date: string) => void;
 }) {
   const { t, formatDate } = useLocale();
   const [mode, setMode] = useState<CalendarMode>("month");
@@ -55,15 +60,42 @@ export function CalendarView({
   const [showTasks, setShowTasks] = useState(true);
   const gridRef = useRef<HTMLDivElement>(null);
 
-  const conflicts = useMemo(() => conflictingEvents(events, me), [events, me]);
-  const deadlines = useMemo(
-    () =>
-      showTasks
-        ? tasks.filter((task) => isActive(task) && task.dueDate && task.ownerId === me)
-        : [],
-    [tasks, me, showTasks],
+  // The same overlap pairs as Attention, the bell and the Timeline (one rule, see conflictPairs).
+  const pairs = useMemo(() => conflictPairs(events, me), [events, me]);
+  const conflicts = useMemo(
+    () => new Set(pairs.flatMap(({ first, second }) => [first.id, second.id])),
+    [pairs],
   );
-  const tasksOn = (day: string) => deadlines.filter((task) => task.dueDate === day);
+  const myDeadlines = useMemo(
+    () => calendarDeadlines(tasks, events, me, today, workspaceTime),
+    [tasks, events, me, today],
+  );
+  const overdue = useMemo(
+    () => myDeadlines.filter((task) => isOverdue(task, today, workspaceTime)),
+    [myDeadlines, today],
+  );
+  const deadlines = showTasks ? myDeadlines : [];
+  const isLate = (task: Task) => isOverdue(task, today, workspaceTime);
+  const tasksOn = (day: string) =>
+    deadlines
+      .filter((task) => task.dueDate === day)
+      .sort(
+        (a, b) =>
+          Number(isLate(b)) - Number(isLate(a)) ||
+          Number(b.priority === "high") - Number(a.priority === "high") ||
+          (a.dueTime ?? "23:59").localeCompare(b.dueTime ?? "23:59"),
+      );
+  const jumpTo = (day: string, next: CalendarMode = "day") => {
+    setAnchor(day);
+    setMode(next);
+  };
+  const spanOf = (event: TimelineItem) =>
+    event.endTime
+      ? `${event.time}–${event.endTime}`
+      : `${event.time} (${t("no end time")})`;
+  const todayEvents = eventsOn(events, today);
+  const todayDue = deadlines.filter((task) => task.dueDate === today && !isLate(task));
+  const nextUp = todayEvents.find((event) => event.time && event.time >= workspaceTime);
 
   // Scroll the time grid to the morning when it appears.
   useEffect(() => {
@@ -99,19 +131,23 @@ export function CalendarView({
       </button>
     );
   }
-  const taskChip = (task: Task) => (
-    <button
-      key={task.id}
-      type="button"
-      className="cal-chip cal-task"
-      onClick={() => onOpenTask(task)}
-      title={`${t("Due")}: ${task.title}`}
-    >
-      <Icon name="check" size={11} />
-      <span className="cal-chip-time">{task.dueTime ?? ""}</span>
-      <span className="cal-chip-title">{task.title}</span>
-    </button>
-  );
+  const taskChip = (task: Task) => {
+    const late = isLate(task);
+    const high = task.priority === "high";
+    return (
+      <button
+        key={task.id}
+        type="button"
+        className={`cal-chip cal-task${late ? " cal-task-overdue" : ""}${high ? " cal-task-important" : ""}`}
+        onClick={() => onOpenTask(task)}
+        title={`${late ? `${t("Overdue")} · ` : ""}${t("Due")}: ${task.title}`}
+      >
+        <Icon name={late ? "clock" : "check"} size={11} />
+        <span className="cal-chip-time">{task.dueTime ?? ""}</span>
+        <span className="cal-chip-title">{task.title}</span>
+      </button>
+    );
+  };
 
   function dayHeader(day: string) {
     return (
@@ -145,10 +181,19 @@ export function CalendarView({
             {week.map((day) => {
               const dayEvents = eventsOn(events, day);
               const dayTasks = tasksOn(day);
+              // Overlaps, overdue and high-priority work come first so they never hide under "+N more".
               const entries = [
-                ...dayEvents.map((event) => ({ key: event.id, node: eventChip(event) })),
-                ...dayTasks.map((task) => ({ key: task.id, node: taskChip(task) })),
-              ];
+                ...dayEvents.map((event) => ({
+                  key: event.id,
+                  urgent: conflicts.has(event.id) ? 0 : 2,
+                  node: eventChip(event),
+                })),
+                ...dayTasks.map((task) => ({
+                  key: task.id,
+                  urgent: isLate(task) ? 0 : task.priority === "high" ? 1 : 2,
+                  node: taskChip(task),
+                })),
+              ].sort((a, b) => a.urgent - b.urgent);
               return (
                 <div
                   key={day}
@@ -224,7 +269,14 @@ export function CalendarView({
                 {hours.map((hour) => (
                   <span key={hour} className="cal-hour-line" style={{ height: HOUR }} />
                 ))}
-                {layoutDay(eventsOn(events, day)).map(({ item, start, end, lane, lanes }) => {
+                {day === today && (
+                  <span
+                    className="cal-now"
+                    style={{ top: (minutesOf(workspaceTime) / 60) * HOUR }}
+                    aria-hidden="true"
+                  />
+                )}
+                {layoutDay(eventsOn(events, day)).map(({ item, start, end, endKnown, lane, lanes }) => {
                   const top = Math.max(0, ((start - FIRST_HOUR * 60) / 60) * HOUR);
                   const bottom = Math.min(
                     hours.length * HOUR,
@@ -234,7 +286,7 @@ export function CalendarView({
                     <button
                       key={item.id}
                       type="button"
-                      className={`cal-block cal-${item.kind}${conflicts.has(item.id) ? " cal-conflict" : ""}`}
+                      className={`cal-block cal-${item.kind}${conflicts.has(item.id) ? " cal-conflict" : ""}${endKnown ? "" : " cal-open-end"}`}
                       style={{
                         top,
                         height: Math.max(22, bottom - top),
@@ -246,7 +298,7 @@ export function CalendarView({
                       <strong>{item.title}</strong>
                       <span>
                         {item.time}
-                        {item.endTime ? `–${item.endTime}` : ""}
+                        {endKnown ? `–${item.endTime}` : ` · ${t("no end time")}`}
                         {item.location ? ` · ${item.location}` : ""}
                       </span>
                     </button>
@@ -261,13 +313,41 @@ export function CalendarView({
   }
 
   function renderAgenda() {
+    // Overdue tasks are listed once, on top, whatever day they were due. The days below show the rest.
+    const late = deadlines.filter(isLate).sort((a, b) => a.dueDate!.localeCompare(b.dueDate!));
+    const upcoming = (day: string) => tasksOn(day).filter((task) => !isLate(task));
     const days = Array.from({ length: 30 }, (_, i) => addDays(anchor, i)).filter(
-      (day) => eventsOn(events, day).length + tasksOn(day).length > 0,
+      (day) => eventsOn(events, day).length + upcoming(day).length > 0,
     );
-    if (days.length === 0)
+    if (days.length === 0 && late.length === 0)
       return <p className="cal-empty">{t("No events or deadlines in this period.")}</p>;
     return (
       <ul className="cal-agenda">
+        {late.length > 0 && (
+          <li className="cal-agenda-overdue">
+            <h3 className="cal-overdue-text">
+              {t("Overdue")}
+              <span>{late.length}</span>
+            </h3>
+            <div className="cal-agenda-items">
+              {late.map((task) => (
+                <button
+                  key={task.id}
+                  type="button"
+                  className="cal-agenda-row cal-task cal-task-overdue"
+                  onClick={() => onOpenTask(task)}
+                >
+                  <span className="cal-agenda-time">{formatDate(task.dueDate!)}</span>
+                  <strong>{task.title}</strong>
+                  <span className="event-tag tag-overdue">
+                    <Icon name="clock" size={12} />
+                    {t("Overdue")}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </li>
+        )}
         {days.map((day) => (
           <li key={day}>
             <h3 className={day === today ? "cal-today-text" : ""}>
@@ -285,7 +365,11 @@ export function CalendarView({
                   onClick={() => onOpenEvent(event)}
                 >
                   <span className="cal-agenda-time">
-                    {event.time ? `${event.time}${event.endTime ? `–${event.endTime}` : ""}` : t("All day")}
+                    {event.time
+                      ? event.endTime
+                        ? `${event.time}–${event.endTime}`
+                        : `${event.time} · ${t("no end time")}`
+                      : t("All day")}
                   </span>
                   <strong>{event.title}</strong>
                   {event.location && <span className="cal-agenda-place">{event.location}</span>}
@@ -297,15 +381,24 @@ export function CalendarView({
                   )}
                 </button>
               ))}
-              {tasksOn(day).map((task) => (
+              {upcoming(day).map((task) => (
                 <button
                   key={task.id}
                   type="button"
-                  className="cal-agenda-row cal-task"
+                  className={`cal-agenda-row cal-task${isLate(task) ? " cal-task-overdue" : ""}${task.priority === "high" ? " cal-task-important" : ""}`}
                   onClick={() => onOpenTask(task)}
                 >
                   <span className="cal-agenda-time">{task.dueTime ?? t("Due")}</span>
                   <strong>{task.title}</strong>
+                  {isLate(task) && (
+                    <span className="event-tag tag-overdue">
+                      <Icon name="clock" size={12} />
+                      {t("Overdue")}
+                    </span>
+                  )}
+                  {!isLate(task) && task.priority === "high" && (
+                    <span className="event-tag tag-important">{t("Important")}</span>
+                  )}
                 </button>
               ))}
             </div>
@@ -326,14 +419,89 @@ export function CalendarView({
           </h2>
           <p>{title}</p>
         </div>
-        <button
-          type="button"
-          className="button button-primary"
-          onClick={() => onAddEvent(mode === "month" || mode === "agenda" ? today : anchor)}
-        >
-          {t("Add event")}
-        </button>
+        <div className="cal-add-actions">
+          <button
+            type="button"
+            className="button"
+            onClick={() => onAddTask(mode === "month" || mode === "agenda" ? today : anchor)}
+          >
+            {t("Add task")}
+          </button>
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => onAddEvent(mode === "month" || mode === "agenda" ? today : anchor)}
+          >
+            {t("Add event")}
+          </button>
+        </div>
       </div>
+      <p className="cal-summary">
+        <Icon name="calendar" size={15} />
+        <span>
+          {t("Today: {events} events · {tasks} due", {
+            events: todayEvents.length,
+            tasks: todayDue.length,
+          })}
+        </span>
+        {nextUp && (
+          <button type="button" className="text-button" onClick={() => onOpenEvent(nextUp)}>
+            {t("Next: {title} at {time}", { title: nextUp.title, time: nextUp.time ?? "" })}
+          </button>
+        )}
+      </p>
+      {(pairs.length > 0 || overdue.length > 0) && (
+        <div className="cal-attention" role="region" aria-label={t("Needs your attention")}>
+          <strong className="cal-attention-title">
+            <Icon name="warning" size={15} />
+            {t("Needs your attention")}
+          </strong>
+          <ul>
+            {pairs.map((pair) => (
+              <li key={pair.id}>
+                <button
+                  type="button"
+                  className="cal-attention-item"
+                  onClick={() => jumpTo(pair.first.date)}
+                >
+                  <span className="item-status status-calendar">
+                    <Icon name="warning" size={12} />
+                    {t("Calendar conflict")}
+                  </span>
+                  <span className="cal-attention-text">
+                    {t("{first} overlaps {second}", {
+                      first: pair.first.title,
+                      second: pair.second.title,
+                    })}
+                  </span>
+                  <small>
+                    {formatDate(pair.first.date, { weekday: "short" })} · {spanOf(pair.first)} /{" "}
+                    {spanOf(pair.second)}
+                  </small>
+                </button>
+              </li>
+            ))}
+            {overdue.length > 0 && (
+              <li>
+                <button
+                  type="button"
+                  className="cal-attention-item"
+                  onClick={() => jumpTo(today, "agenda")}
+                >
+                  <span className="item-status status-overdue">
+                    <Icon name="clock" size={12} />
+                    {t("Overdue")}
+                  </span>
+                  <span className="cal-attention-text">
+                    {t("{count} overdue tasks", { count: overdue.length })}
+                  </span>
+                  <small>{overdue.slice(0, 2).map((task) => task.title).join(" · ")}</small>
+                </button>
+              </li>
+            )}
+          </ul>
+        </div>
+      )}
       <div className="panel calendar-panel">
         <div className="cal-toolbar">
           <div className="cal-nav" role="group" aria-label={t("Calendar navigation")}>
@@ -385,8 +553,15 @@ export function CalendarView({
         {mode === "week" && renderTimeGrid(weekDates(anchor))}
         {mode === "day" && renderTimeGrid([anchor])}
         {mode === "agenda" && renderAgenda()}
-        <div className="panel-footer">
+        <div className="panel-footer cal-footer">
           <span>{t("All times in Berlin · CET")}</span>
+          <span className="cal-legend" aria-label={t("Legend")}>
+            <span className="cal-legend-item cal-meeting">{t("Meeting")}</span>
+            <span className="cal-legend-item cal-deadline">{t("Deadline")}</span>
+            <span className="cal-legend-item cal-milestone">{t("Milestone")}</span>
+            <span className="cal-legend-item cal-task">{t("Task")}</span>
+            <span className="cal-legend-item cal-conflict">{t("Overlap")}</span>
+          </span>
         </div>
       </div>
     </section>

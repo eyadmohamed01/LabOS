@@ -8,10 +8,12 @@ import type { TranslationKey } from "../../lib/i18n";
 import {
   byDeadline,
   byNewest,
+  daysBetween,
   isActive,
   isOverdue,
   matchesView,
   needsFollowUp,
+  shiftDate,
   openBlockers,
   quietWorkingDays,
   relationOf,
@@ -136,6 +138,33 @@ export function TasksView({
     ]),
   ) as Record<TaskViewId, number>;
 
+  // "What needs me" at a glance, from the FULL task list (not narrowed by the filters below).
+  const focus = useMemo(() => {
+    const mine = tasks.filter((task) => task.ownerId === me && isActive(task));
+    return {
+      overdue: tasks.filter((task) => matchesView("overdue", task, context)).length,
+      followUps: tasks.filter((task) => needsFollowUp(task, me, today, nowTime)).length,
+      dueToday: mine.filter(
+        (task) => task.dueDate === today && !isOverdue(task, today, nowTime),
+      ).length,
+      othersWaiting: tasks.filter((task) => matchesView("waiting-me", task, context)).length,
+    };
+  }, [tasks, me, today, nowTime]);
+  const focusChips = (
+    [
+      { id: "overdue", view: "overdue", count: focus.overdue, label: "Overdue", tone: "overdue" },
+      { id: "followUps", view: "waiting", count: focus.followUps, label: "Follow up", tone: "follow-up" },
+      { id: "dueToday", view: "week", count: focus.dueToday, label: "Due today", tone: "today" },
+      { id: "othersWaiting", view: "waiting-me", count: focus.othersWaiting, label: "Others waiting for me", tone: "waiting" },
+    ] satisfies {
+      id: string;
+      view: TaskViewId;
+      count: number;
+      label: TranslationKey;
+      tone: string;
+    }[]
+  ).filter((chip) => chip.count > 0);
+
   const visible = useMemo(() => {
     const list = scoped.filter((task) =>
       matchesView(view, task, { me, today, nowTime, tasks }),
@@ -166,7 +195,30 @@ export function TasksView({
       return { label: t("Follow up"), className: "status-follow-up" };
     if (task.milestone && openBlockers(task, tasks).length > 0)
       return { label: t("Blocked"), className: "status-calendar" };
+    if (task.ownerId === me && task.dueDate === today)
+      return { label: t("Due today"), className: "status-follow-up" };
     return { label: t(statusKeys[task.status]), className: "status-capture" };
+  }
+
+  // The deadline reads as a sentence when it matters: "2 days overdue", "Due today", "Due tomorrow".
+  function dueText(task: Task): { text: string; className: string } {
+    if (!task.dueDate) return { text: t("No deadline"), className: "" };
+    const date = `${formatDate(task.dueDate)}${task.dueTime ? ` · ${task.dueTime}` : ""}`;
+    if (isOverdue(task, today, nowTime)) {
+      const days = daysBetween(task.dueDate, today);
+      const late =
+        days <= 0
+          ? t("Overdue today")
+          : days === 1
+            ? t("1 day overdue")
+            : t("{count} days overdue", { count: days });
+      return { text: `${date} · ${late}`, className: "task-due-overdue" };
+    }
+    if (isActive(task) && task.dueDate === today)
+      return { text: `${date} · ${t("Due today")}`, className: "task-due-today" };
+    if (isActive(task) && task.dueDate === shiftDate(today, 1))
+      return { text: `${date} · ${t("Due tomorrow")}`, className: "task-due-soon" };
+    return { text: date, className: "" };
   }
 
   function relationText(task: Task): string | null {
@@ -193,6 +245,22 @@ export function TasksView({
         </div>
 
         <div className="panel attention-panel tasks-panel">
+          {focusChips.length > 0 && (
+            <div className="tasks-focus" role="group" aria-label={t("Needs your attention")}>
+              <strong>{t("Needs your attention")}</strong>
+              {focusChips.map((chip) => (
+                <button
+                  key={chip.id}
+                  type="button"
+                  className={`focus-chip focus-${chip.tone}`}
+                  onClick={() => setView(chip.view)}
+                >
+                  <span className="focus-count">{chip.count}</span>
+                  {t(chip.label)}
+                </button>
+              ))}
+            </div>
+          )}
           <div
             className="filter-row tasks-views"
             role="group"
@@ -304,11 +372,21 @@ export function TasksView({
               const quiet = needsFollowUp(task, me, today, nowTime)
                 ? quietWorkingDays(task, today)
                 : null;
+              const due = dueText(task);
+              const urgency = done
+                ? ""
+                : isOverdue(task, today, nowTime)
+                  ? " row-overdue"
+                  : quiet !== null
+                    ? " row-follow-up"
+                    : task.priority === "high"
+                      ? " row-important"
+                      : "";
               return (
                 <li
                   key={task.id}
                   data-motion-id={task.id}
-                  className={`attention-item${done ? " item-complete" : ""}`}
+                  className={`attention-item${done ? " item-complete" : ""}${urgency}`}
                 >
                   <label className="completion-control">
                     <input
@@ -328,6 +406,9 @@ export function TasksView({
                       {task.milestone && (
                         <span className="event-tag tag-milestone">{t("Milestone")}</span>
                       )}
+                      {!done && task.priority === "high" && (
+                        <span className="event-tag tag-important">{t("Important")}</span>
+                      )}
                     </button>
                     {task.description && (
                       <p className="task-description">{task.description}</p>
@@ -335,11 +416,9 @@ export function TasksView({
                     <div className="item-meta">
                       <span className="task-meta-group">
                         <ProjectLabel projectId={task.projectId} />
-                        <span className="task-meta-text">
-                          <Icon name="calendar" size={12} />
-                          {task.dueDate
-                            ? `${formatDate(task.dueDate)}${task.dueTime ? ` · ${task.dueTime}` : ""}`
-                            : t("No deadline")}
+                        <span className={`task-meta-text task-due ${due.className}`}>
+                          <Icon name={due.className ? "clock" : "calendar"} size={12} />
+                          {due.text}
                         </span>
                         <span className="task-meta-text task-priority">
                           <span className={`priority-dot priority-${task.priority ?? "normal"}`} />

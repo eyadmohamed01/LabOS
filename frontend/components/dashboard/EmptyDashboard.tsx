@@ -83,8 +83,11 @@ export function EmptyDashboard({
   completedIds,
   referenceDate,
   events = [],
+  conflicts,
+  me,
   onAddTask,
   onToggle,
+  onOpenTask,
   onDetail,
 }: {
   items: AttentionItem[];
@@ -93,8 +96,12 @@ export function EmptyDashboard({
   referenceDate: string;
   /** Events added in the empty workspace. */
   events?: TimelineItem[];
+  /** Ids of events that overlap another meeting (derived once by the Dashboard). */
+  conflicts: ReadonlySet<string>;
+  me: string;
   onAddTask: () => void;
   onToggle: (id: string) => void;
+  onOpenTask: (task: Task) => void;
   onDetail: (detail: ItemDetail) => void;
 }) {
   const { t } = useLocale();
@@ -125,7 +132,11 @@ export function EmptyDashboard({
         />
         <TimelinePanel
           items={events}
+          conflicts={conflicts}
+          tasks={tasks}
+          me={me}
           onDetail={onDetail}
+          onOpenTask={onOpenTask}
           emptyContent={
             <FirstUsePanel
               id="timeline-heading"

@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { conflictPairs, conflictingEvents } from "../lib/dashboardInsights.ts";
+import { conflictPairs, conflictingEvents, settleAcknowledgments } from "../lib/dashboardInsights.ts";
+import { eventInterval, layoutDay } from "../lib/calendar.ts";
 import {
   attentionToTask,
   berlinClock,
   byNewest,
+  calendarDeadlines,
+  offsetIsCleared,
+  sortAttention,
   conflictItems,
   projectCounts,
   taskMetrics,
@@ -237,7 +241,115 @@ test("conflict warnings share the Calendar's overlap rule and have stable ids", 
   assert.deepEqual([items[0].id, items[0].kind, items[0].title, items[0].assigneeId], ["conflict:seminar:partner", "calendar", "seminar x partner", ME]);
   // moving the seminar away resolves the conflict: the warning (and its id) disappears
   assert.deepEqual(conflictPairs([{ ...events[0], date: "2026-11-25" }, events[1], events[2]], ME), []);
-  // not attending → no warning; no end time → cannot conflict (same rule as the Calendar)
+  // not attending → no warning
   assert.deepEqual(conflictPairs(events, "someone-else"), []);
-  assert.deepEqual(conflictPairs([events[0], meeting("open", "14:30", undefined)], ME), []);
+});
+
+test("a meeting without an end time overlaps exactly where the calendar draws it (PR #11 item 04)", () => {
+  const meeting = (id, time, endTime) => ({ id, title: id, kind: "meeting", date: "2026-11-18", time, endTime, description: "", attendeeIds: [ME] });
+  const lab = meeting("lab", "10:00", "11:00");
+  const open = meeting("open", "10:15", undefined);
+  // one interval for layout and conflicts: 10:15 + 60 min, flagged as assumed
+  assert.deepEqual(eventInterval(open), { start: 615, end: 675, endKnown: false });
+  assert.deepEqual(eventInterval(lab), { start: 600, end: 660, endKnown: true });
+  const [pair] = conflictPairs([lab, open], ME);
+  assert.equal(pair.id, "conflict:lab:open");
+  assert.equal(pair.assumedEnd, true);
+  assert.equal(conflictPairs([lab, meeting("b", "10:30", "11:30")], ME)[0].assumedEnd, false);
+  const placed = layoutDay([lab, open]);
+  assert.deepEqual(placed.map((p) => [p.item.id, p.lanes, p.endKnown]), [["lab", 2, true], ["open", 2, false]]); // drawn side by side
+  // the assumed hour ends at 11:15, so a 11:30 meeting neither overlaps in the grid nor in the alerts
+  const later = meeting("later", "11:30", "12:00");
+  assert.deepEqual(conflictPairs([open, later], ME), []);
+  assert.deepEqual(layoutDay([open, later]).map((p) => p.lanes), [1, 1]);
+  assert.equal(eventInterval({}), null); // all-day items have no interval
+});
+
+test("an acknowledgment is scoped to one continuous overlap (PR #11 blocker 02)", () => {
+  const meeting = (id, date, time, endTime) => ({ id, title: id, kind: "meeting", date, time, endTime, description: "", attendeeIds: [ME] });
+  const partner = meeting("partner", "2026-11-19", "14:30", "15:15");
+  const seminar = (date) => meeting("seminar", date, "14:00", "15:00");
+  let acknowledged = new Set(["conflict:seminar:partner", "ethics"]);
+  // still overlapping after an unrelated edit: stays acknowledged
+  acknowledged = settleAcknowledgments(acknowledged, conflictPairs([seminar("2026-11-19"), partner], ME));
+  assert.ok(acknowledged.has("conflict:seminar:partner"));
+  // the seminar moves to 25 Nov: the pair stops overlapping, so its acknowledgment is dropped (other ids untouched)
+  acknowledged = settleAcknowledgments(acknowledged, conflictPairs([seminar("2026-11-25"), partner], ME));
+  assert.deepEqual([...acknowledged], ["ethics"]);
+  // moved back to 19 Nov: the warning exists again and is NOT hidden by the earlier acknowledgment
+  const pairs = conflictPairs([seminar("2026-11-19"), partner], ME);
+  const items = conflictItems(pairs, ME, { title: () => "t", description: () => "d" });
+  assert.deepEqual(items.map((i) => i.id).filter((id) => !acknowledged.has(id)), ["conflict:seminar:partner"]);
+  // nothing to drop: the same set is returned
+  assert.equal(settleAcknowledgments(acknowledged, pairs), acknowledged);
+});
+
+test("Attention is derived from all current tasks with the Tasks/bell rules (PR #11 blocker 01)", () => {
+  const labels = { overdue: (n) => `${n} days overdue`, due: (d) => `Due ${d}`, waiting: (d) => `Waiting since ${d}`, open: "Open" };
+  const items = [
+    { id: "budget", title: "Follow up on equipment budget", kind: "follow-up", label: "Waiting since 13 Nov", description: "", assigneeId: "james", priority: "normal", dueDate: "2026-11-16", waitingSince: "2026-11-13", followUpAfterDays: 2 },
+    { id: "cap", title: "Captured", kind: "capture", label: "Just captured", description: "", assigneeId: ME, priority: "normal", dueDate: "2026-11-10" },
+  ];
+  const seeds = [
+    task({ id: "t-chapter", title: "Comment on thesis chapter draft", dueDate: "2026-11-14", requesterId: "amira" }), // mine, overdue, never an Overview item
+    task({ id: "t-flyer", ownerId: "sofia", requesterId: ME, dueDate: "2026-11-12", createdDate: "2026-11-02", lastContactDate: "2026-11-05" }),
+    task({ id: "t-fine", dueDate: "2026-12-30" }), // neither overdue nor quiet: not in Attention
+    task({ id: "t-done", dueDate: "2026-11-01", status: "completed" }),
+  ];
+  const run = (edits = {}) => {
+    const tasks = composeTasks({ items, completed: new Set(), seeds, edits, me: ME, today: TODAY });
+    return { tasks, attention: deriveAttention(items, tasks, ME, TODAY, labels) };
+  };
+  const { tasks, attention } = run();
+  const kinds = Object.fromEntries(attention.map((a) => [a.id, a.kind]));
+  assert.deepEqual(kinds, { budget: "follow-up", cap: "overdue", "t-chapter": "overdue", "t-flyer": "follow-up" });
+  assert.equal(attention.find((a) => a.id === "t-chapter").label, "4 days overdue");
+  assert.equal(attention.find((a) => a.id === "t-flyer").label, "Waiting since 2026-11-05");
+  assert.equal(attention.find((a) => a.id === "budget").label, "Waiting since 2026-11-13");
+  // same eligibility as the bell: every Attention overdue/follow-up task is a bell alert and vice versa
+  const bell = taskAlerts(tasks, ME, TODAY).filter((a) => a.reason === "overdue" || a.reason === "follow-up").map((a) => a.task.id).sort();
+  assert.deepEqual(bell, attention.map((a) => a.id).sort());
+  // a captured task appears once, even though it is also overdue
+  assert.equal(attention.filter((a) => a.id === "cap").length, 1);
+  // reassigning the follow-up to myself (assigned to AND by me, due later) removes the waiting label and the follow-up
+  const edited = run({ budget: { ownerId: ME, requesterId: undefined, createdById: ME, dueDate: "2026-12-10" } });
+  const budget = edited.attention.find((a) => a.id === "budget");
+  assert.deepEqual([budget.kind, budget.label], ["capture", "Due 2026-12-10"]);
+  assert.ok(!taskAlerts(edited.tasks, ME, TODAY).some((a) => a.task.id === "budget" && a.reason === "follow-up"));
+  // completing a seed task takes it out of Attention
+  assert.ok(!run({ "t-chapter": { status: "completed" } }).attention.some((a) => a.id === "t-chapter"));
+});
+
+test("what matters first: overdue, calendar conflicts, follow-ups, then the rest", () => {
+  const entry = (id, kind, priority = "normal", dueDate) => ({ id, kind, priority, dueDate, title: id, label: "", description: "", assigneeId: ME });
+  const sorted = sortAttention([
+    entry("cap", "capture", "high"),
+    entry("fu", "follow-up", "high", "2026-11-10"),
+    entry("cal", "calendar", "high", "2026-11-19"),
+    entry("late-normal", "overdue", "normal", "2026-11-10"),
+    entry("late-high", "overdue", "high", "2026-11-16"),
+    entry("late-high-older", "overdue", "high", "2026-11-12"),
+  ]).map((e) => e.id);
+  assert.deepEqual(sorted, ["late-high-older", "late-high", "late-normal", "cal", "fu", "cap"]);
+});
+
+test("relinking or editing the deadline of an offset task clears the offset with one shared condition (PR #11 item 05)", () => {
+  const linked = task({ id: "slides", eventId: "seminar", dueDate: "2026-11-18", offset: { amount: -1, unit: "working-days" } });
+  const same = { dueDate: "2026-11-18", dueTime: "", eventId: "seminar" };
+  assert.equal(offsetIsCleared(linked, same), false);
+  assert.equal(offsetIsCleared(linked, { ...same, eventId: "standup" }), true); // another event
+  assert.equal(offsetIsCleared(linked, { ...same, eventId: "" }), true); // unlinked
+  assert.equal(offsetIsCleared(linked, { ...same, dueDate: "2026-11-19" }), true); // derived deadline edited
+  assert.equal(offsetIsCleared(linked, { ...same, dueTime: "09:00" }), true);
+  assert.equal(offsetIsCleared(task({ eventId: "seminar" }), { ...same, eventId: "standup" }), false); // nothing to clear
+  assert.equal(offsetIsCleared(undefined, same), false); // a new task
+});
+
+test("calendar deadlines: mine only, mirrored event moments are not drawn twice unless overdue", () => {
+  const events = [{ id: "abstract", date: "2026-11-18", time: "17:00" }];
+  const mirrored = task({ id: "abs", eventId: "abstract", dueDate: "2026-11-18", dueTime: "17:00" });
+  const tasks = [mirrored, task({ id: "own", dueDate: "2026-11-20" }), task({ id: "theirs", ownerId: "alex", dueDate: "2026-11-20" }), task({ id: "done", dueDate: "2026-11-20", status: "completed" })];
+  assert.deepEqual(calendarDeadlines(tasks, events, ME, TODAY, "12:00").map((t) => t.id), ["own"]);
+  // once the event has passed the task is overdue and shows again
+  assert.deepEqual(calendarDeadlines(tasks, events, ME, TODAY, "18:00").map((t) => t.id), ["abs", "own"]);
 });

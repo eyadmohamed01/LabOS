@@ -236,6 +236,23 @@ export function deadlineFromOffset(
   };
 }
 
+/**
+ * §19: true when saving these values turns a task with an event-relative offset into an absolute one, i.e.
+ * its deadline was edited by hand or it was linked to another event. The task form uses this single condition
+ * both to warn and to decide whether the offset survives the save.
+ */
+export function offsetIsCleared(
+  task: Pick<Task, "offset" | "dueDate" | "dueTime" | "eventId"> | undefined,
+  next: { dueDate?: string; dueTime?: string; eventId?: string },
+): boolean {
+  return (
+    !!task?.offset &&
+    ((next.dueDate ?? "") !== (task.dueDate ?? "") ||
+      (next.dueTime ?? "") !== (task.dueTime ?? "") ||
+      (next.eventId ?? "") !== (task.eventId ?? ""))
+  );
+}
+
 /** Deadlines that change when `event` moves: only tasks linked to it WITH an offset, and only real changes. */
 export function relinkDeadlines(
   tasks: readonly Task[],
@@ -251,44 +268,154 @@ export function relinkDeadlines(
   return changes;
 }
 
-/* ───────────────── Attention + bell, derived from current task state ───────────────── */
+/** True when the task is just another view of its linked event: same day and same time (offset 0). */
+export function mirroredByEvent(
+  task: Task,
+  events: readonly { id: string; date: string; time?: string }[],
+): boolean {
+  const event = events.find((item) => item.id === task.eventId);
+  return (
+    !!event &&
+    !!task.dueDate &&
+    event.date === task.dueDate &&
+    (event.time ?? "") === (task.dueTime ?? "")
+  );
+}
 
 /**
- * Re-derives the Overview items from the CURRENT tasks so labels never go stale (e.g. after a due date is edited).
- * - my task that is overdue now → "overdue" with a fresh "N days overdue" label
- * - an item that WAS "overdue" but no longer is → "follow-up" if I am waiting for it, otherwise a plain
- *   item labelled with its due date; it is never dropped, so counts and charts stay correct
- * - done tasks, calendar warnings and everything else are left untouched
+ * My active task deadlines for the calendar views. A task that merely mirrors its linked event is left out
+ * so the same moment is not drawn twice, unless it is overdue: then the event is over but the task is not.
+ */
+export function calendarDeadlines(
+  tasks: readonly Task[],
+  events: readonly { id: string; date: string; time?: string }[],
+  me: string,
+  today: string,
+  nowTime?: string,
+): Task[] {
+  return tasks.filter(
+    (task) =>
+      isActive(task) &&
+      !!task.dueDate &&
+      task.ownerId === me &&
+      (!mirroredByEvent(task, events) || isOverdue(task, today, nowTime)),
+  );
+}
+
+/* ───────────────── Attention + bell, derived from current task state ───────────────── */
+
+export interface AttentionLabels {
+  overdue: (days: number) => string;
+  due: (date: string) => string;
+  /** "Waiting since {date}" for follow-ups. */
+  waiting?: (date: string) => string;
+  /** Label for a plain item that has neither a deadline nor a reason to be flagged. */
+  open?: string;
+}
+
+/**
+ * Why a task belongs in Attention. This is exactly the eligibility the Tasks page and the bell use:
+ * my task past its deadline → "overdue"; a task I am waiting on that passed the §24 trigger → "follow-up".
+ */
+export function attentionReason(
+  task: Task,
+  me: string,
+  today: string,
+  nowTime?: string,
+): "overdue" | "follow-up" | null {
+  if (!isActive(task)) return null;
+  if (task.ownerId === me && isOverdue(task, today, nowTime)) return "overdue";
+  if (needsFollowUp(task, me, today, nowTime)) return "follow-up";
+  return null;
+}
+
+/**
+ * Derives the Attention list from the CURRENT tasks, so it never disagrees with the Tasks page or the bell.
+ * - Every active task is checked with attentionReason(): Overview items AND workspace tasks alike.
+ * - A task with an Overview item (a captured task, a sample task) keeps that item as its single entry,
+ *   re-labelled from the task; a task without one gets an entry built from the task. No duplicates.
+ * - An item that was overdue / follow-up but no longer qualifies is demoted to a plain item, never dropped,
+ *   so counts and charts stay correct. "capture" is provenance only and is not re-derived.
+ * - Done tasks and calendar warnings are left untouched (calendar warnings come from conflictItems).
  */
 export function deriveAttention(
   items: readonly AttentionItem[],
   tasks: readonly Task[],
   me: string,
   today: string,
-  labels: { overdue: (days: number) => string; due: (date: string) => string },
+  labels: AttentionLabels,
   nowTime?: string,
 ): AttentionItem[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
-  return items.map((item) => {
+  const waiting = (task: Task) =>
+    labels.waiting?.(task.lastContactDate ?? task.createdDate) ??
+    `Waiting since ${task.lastContactDate ?? task.createdDate}`;
+  const labelFor = (reason: "overdue" | "follow-up", task: Task) =>
+    reason === "overdue"
+      ? labels.overdue(daysBetween(task.dueDate!, today))
+      : waiting(task);
+
+  const entries: AttentionItem[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    if (item.kind === "calendar") continue;
+    seen.add(item.id);
     const task = byId.get(item.id);
-    if (item.kind === "calendar" || !task || !isActive(task)) return item;
-    if (task.ownerId === me && isOverdue(task, today, nowTime))
-      return {
+    if (!task || !isActive(task)) {
+      entries.push(item);
+      continue;
+    }
+    const reason = attentionReason(task, me, today, nowTime);
+    if (reason) {
+      entries.push({ ...item, kind: reason, label: labelFor(reason, task) });
+    } else if (item.kind === "overdue" || item.kind === "follow-up") {
+      entries.push({
         ...item,
-        kind: "overdue" as const,
-        label: labels.overdue(daysBetween(task.dueDate!, today)),
-      };
-    if (item.kind === "overdue")
-      return {
-        ...item,
-        kind:
-          relationOf(task, me) === "waiting-for-others"
-            ? ("follow-up" as const)
-            : ("capture" as const),
-        label: task.dueDate ? labels.due(task.dueDate) : item.label,
-      };
-    return item;
-  });
+        kind: "capture" as const,
+        label: task.dueDate
+          ? labels.due(task.dueDate)
+          : (labels.open ?? "Open"),
+      });
+    } else entries.push(item);
+  }
+  for (const task of tasks) {
+    if (seen.has(task.id)) continue;
+    const reason = attentionReason(task, me, today, nowTime);
+    if (!reason) continue;
+    entries.push({
+      id: task.id,
+      title: task.title,
+      kind: reason,
+      label: labelFor(reason, task),
+      description: task.description,
+      projectId: task.projectId,
+      assigneeId: task.ownerId,
+      priority: task.priority ?? "normal",
+      dueDate: task.dueDate,
+    });
+  }
+  return entries;
+}
+
+const attentionRank: Record<AttentionItem["kind"], number> = {
+  overdue: 0,
+  calendar: 1,
+  "follow-up": 2,
+  capture: 3,
+};
+const priorityRank = { high: 0, normal: 1, low: 2 } as const;
+
+/**
+ * What matters first: overdue, then calendar conflicts, then follow-ups, then everything else; inside a
+ * group high priority first, then the oldest deadline. Stable, so ties keep their order.
+ */
+export function sortAttention(items: readonly AttentionItem[]): AttentionItem[] {
+  return [...items].sort(
+    (a, b) =>
+      attentionRank[a.kind] - attentionRank[b.kind] ||
+      priorityRank[a.priority ?? "normal"] - priorityRank[b.priority ?? "normal"] ||
+      (a.dueDate ?? "9999").localeCompare(b.dueDate ?? "9999"),
+  );
 }
 
 /**
@@ -296,19 +423,29 @@ export function deriveAttention(
  * (see conflictPairs). They are derived, never stored, so they vanish when the overlap is resolved.
  */
 export function conflictItems(
-  pairs: readonly { id: string; first: TimelineItem; second: TimelineItem }[],
+  pairs: readonly {
+    id: string;
+    first: TimelineItem;
+    second: TimelineItem;
+    assumedEnd?: boolean;
+  }[],
   me: string,
   labels: {
     title: (first: string, second: string) => string;
-    description: (first: TimelineItem, second: TimelineItem) => string;
+    /** `assumedEnd` is true when a meeting has no end time and its length is assumed. */
+    description: (
+      first: TimelineItem,
+      second: TimelineItem,
+      assumedEnd: boolean,
+    ) => string;
   },
 ): AttentionItem[] {
-  return pairs.map(({ id, first, second }) => ({
+  return pairs.map(({ id, first, second, assumedEnd }) => ({
     id,
     title: labels.title(first.title, second.title),
     kind: "calendar" as const,
     label: "Calendar conflict",
-    description: labels.description(first, second),
+    description: labels.description(first, second, !!assumedEnd),
     projectId: first.projectId ?? second.projectId,
     assigneeId: me,
     priority: "high" as const,
@@ -433,6 +570,8 @@ export function attentionToTask(
     projectId: item.projectId,
     status: completed ? "completed" : "open",
     createdDate: today,
+    lastContactDate: item.waitingSince,
+    followUpAfterDays: item.followUpAfterDays,
     source: item.kind === "capture" ? "capture" : "manual",
     priority: item.priority,
   };

@@ -18,7 +18,10 @@ import {
   workspaceTime,
   people,
 } from "../../lib/dashboardData";
-import { conflictPairs } from "../../lib/dashboardInsights";
+import {
+  conflictPairs,
+  settleAcknowledgments,
+} from "../../lib/dashboardInsights";
 import type {
   AttentionItem,
   ItemDetail,
@@ -47,6 +50,7 @@ import {
   deriveAttention,
   isOverdue,
   relinkDeadlines,
+  sortAttention,
   taskAlerts,
   type TaskAlert,
 } from "../../lib/tasks";
@@ -59,7 +63,7 @@ import { createCaptureId } from "../../lib/captureId";
 
 type Overlay = "search" | "notifications" | "navigation" | null;
 type FormState =
-  | { kind: "task"; task?: Task }
+  | { kind: "task"; task?: Task; dueDate?: string }
   | { kind: "event"; event?: TimelineItem; date: string }
   | null;
 type Notice = {
@@ -280,33 +284,55 @@ function DashboardView({
           : t("{count} days overdue", { count: days }),
     [t],
   );
+  // "14:00–15:00", or "10:15 (no end time)" so an assumed length is never presented as a real one.
+  const spanText = useCallback(
+    (event: TimelineItem) =>
+      event.endTime
+        ? `${event.time}–${event.endTime}`
+        : `${event.time} (${t("no end time")})`,
+    [t],
+  );
   // Calendar warnings come from the same current events and overlap rule as the Calendar view,
   // each with a stable id, so they appear and disappear with the real conflicts.
   const pairs = useMemo(
     () => conflictPairs(events, sessionUserId),
     [events, sessionUserId],
   );
+  // Events that sit in an overlap: the one set the Timeline marks (the Calendar derives the same pairs).
+  const conflictIds = useMemo(
+    () => new Set(pairs.flatMap(({ first, second }) => [first.id, second.id])),
+    [pairs],
+  );
+  // Overdue and follow-up entries come from ALL current tasks (the same rules as the Tasks page and the
+  // bell); calendar warnings come from the current overlaps. Most urgent first.
   const attention = useMemo(
-    () => [
-      ...deriveAttention(
-        items.filter((item) => item.kind !== "calendar"),
-        tasks,
-        sessionUserId,
-        workspaceDate,
-        {
-          overdue: overdueText,
-          due: (date) => `${t("Due")} ${formatDate(date)}`,
-        },
-        workspaceTime,
-      ),
-      ...conflictItems(pairs, sessionUserId, {
-        title: (first, second) =>
-          t("{first} overlaps {second}", { first, second }),
-        description: (first, second) =>
-          `${formatDate(first.date, { weekday: "long" })}: ${first.time}–${first.endTime} / ${second.time}–${second.endTime}. ${t("Decide which meeting to move before confirming attendance.")}`,
-      }),
-    ],
-    [items, tasks, pairs, sessionUserId, overdueText, t, formatDate],
+    () =>
+      sortAttention([
+        ...deriveAttention(
+          items,
+          tasks,
+          sessionUserId,
+          workspaceDate,
+          {
+            overdue: overdueText,
+            due: (date) => `${t("Due")} ${formatDate(date)}`,
+            waiting: (date) => t("Waiting since {date}", { date: formatDate(date) }),
+            open: t("Open"),
+          },
+          workspaceTime,
+        ),
+        ...conflictItems(pairs, sessionUserId, {
+          title: (first, second) =>
+            t("{first} overlaps {second}", { first, second }),
+          description: (first, second, assumedEnd) =>
+            `${formatDate(first.date, { weekday: "long" })}: ${spanText(first)} / ${spanText(second)}. ${t(
+              assumedEnd
+                ? "A meeting without an end time is counted as one hour."
+                : "Decide which meeting to move before confirming attendance.",
+            )}`,
+        }),
+      ]),
+    [items, tasks, pairs, sessionUserId, overdueText, spanText, t, formatDate],
   );
   const unresolvedCount = attention.filter(
     (item) => !completedIds.has(item.id),
@@ -401,18 +427,24 @@ function DashboardView({
     setNotice({ message: isNew ? "Task added." : "Task updated." });
   }
 
+  // Every change to the event list goes through here. An acknowledged ("resolved") overlap belongs to ONE
+  // continuous overlap: when two meetings stop overlapping their acknowledgment is dropped, so the warning
+  // returns if they clash again later.
+  function commitEvents(next: TimelineItem[]) {
+    setWorkspaceEvents((previous) => ({ ...previous, [preview]: next }));
+    setCompletedIds((previous) =>
+      settleAcknowledgments(previous, conflictPairs(next, sessionUserId)),
+    );
+  }
+
   function saveEvent(event: TimelineItem) {
     const isNew = !event.id;
     const saved = { ...event, id: isNew ? `event-${createCaptureId()}` : event.id };
-    setWorkspaceEvents((previous) => ({
-      ...previous,
-      [preview]: [
-        ...previous[preview].filter((item) => item.id !== saved.id),
-        saved,
-      ].sort((a, b) =>
+    commitEvents(
+      [...events.filter((item) => item.id !== saved.id), saved].sort((a, b) =>
         `${a.date}${a.time ?? ""}`.localeCompare(`${b.date}${b.time ?? ""}`),
       ),
-    }));
+    );
     // §20: when an event moves, tasks linked with an offset move with it.
     let message = isNew ? "Event added." : "Event updated.";
     const changes = isNew ? [] : relinkDeadlines(tasks, saved);
@@ -453,10 +485,7 @@ function DashboardView({
   }
 
   function deleteEvent(id: string) {
-    setWorkspaceEvents((previous) => ({
-      ...previous,
-      [preview]: previous[preview].filter((item) => item.id !== id),
-    }));
+    commitEvents(events.filter((item) => item.id !== id));
     // Linked tasks are kept with their current deadline; the event link and offset are removed.
     const linked = tasks.filter((task) => task.eventId === id);
     if (linked.length > 0)
@@ -699,6 +728,7 @@ function DashboardView({
               onOpenEvent={(event) => openDetail(timelineDetail(event, locale))}
               onOpenTask={openTask}
               onAddEvent={(date) => setForm({ kind: "event", date })}
+              onAddTask={(dueDate) => setForm({ kind: "task", dueDate })}
             />
           ) : firstUse ? (
             <EmptyDashboard
@@ -707,8 +737,11 @@ function DashboardView({
               completedIds={completedIds}
               referenceDate={workspaceDate}
               events={events}
+              conflicts={conflictIds}
+              me={sessionUserId}
               onAddTask={() => setForm({ kind: "task" })}
               onToggle={toggleItem}
+              onOpenTask={openTask}
               onDetail={openDetail}
             />
           ) : (
@@ -728,7 +761,14 @@ function DashboardView({
                   />
                   <WorkInsights tasks={tasks} people={workspacePeople} />
                 </div>
-                <TimelinePanel items={events} onDetail={openDetail} />
+                <TimelinePanel
+                  items={events}
+                  conflicts={conflictIds}
+                  tasks={tasks}
+                  me={sessionUserId}
+                  onDetail={openDetail}
+                  onOpenTask={openTask}
+                />
               </div>
               <ActiveProjects
                 projects={projects}
@@ -894,6 +934,7 @@ function DashboardView({
           )}
           me={sessionUserId}
           today={workspaceDate}
+          defaultDueDate={form.dueDate}
           onSave={saveTask}
           onClose={() => setForm(null)}
         />
@@ -902,6 +943,7 @@ function DashboardView({
         <EventDialog
           event={form.event}
           defaultDate={form.date}
+          me={sessionUserId}
           people={workspacePeople}
           projects={activeProjects}
           onSave={saveEvent}

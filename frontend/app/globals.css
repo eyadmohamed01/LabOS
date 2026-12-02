@@ -3907,3 +3907,299 @@ h1:focus {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* ---------- Calendar PR follow-up: what matters stands out ---------- */
+.field-hint {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+.tag-task {
+  color: var(--violet-ink);
+  border-color: color-mix(in srgb, var(--violet) 35%, var(--border));
+  background: var(--violet-soft);
+}
+.tag-important {
+  color: #8a4a3f;
+  border-color: #ecc9c2;
+  background: #fbefec;
+}
+.tag-overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #a2473b;
+  border-color: #ecc9c2;
+  background: #fbefec;
+}
+
+/* Timeline: my task deadlines next to the events */
+.timeline-task .timeline-entry {
+  border-left-color: var(--violet);
+}
+.timeline-important .timeline-entry {
+  border-left-color: #b35b50;
+}
+
+/* Tasks page: urgency in the row, readable deadlines, "needs you" strip */
+.attention-item.row-overdue {
+  background: #fdf6f4;
+  box-shadow: inset 3px 0 0 #b35b50;
+}
+.attention-item.row-follow-up {
+  background: #fcf9f1;
+  box-shadow: inset 3px 0 0 #c9892b;
+}
+.attention-item.row-important {
+  box-shadow: inset 3px 0 0 var(--violet);
+}
+.task-due-overdue {
+  color: #a2473b;
+  font-weight: 600;
+}
+.task-due-today {
+  color: #87672f;
+  font-weight: 600;
+}
+.task-due-soon {
+  color: #87672f;
+}
+.tasks-focus {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 12px 19px;
+  border-bottom: 1px solid var(--border);
+}
+.tasks-focus > strong {
+  font-size: 12px;
+  font-weight: 600;
+  margin-right: 4px;
+}
+.focus-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 11px 4px 5px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.focus-chip:hover {
+  border-color: var(--violet);
+}
+.focus-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--violet);
+  border-radius: 999px;
+}
+.focus-overdue .focus-count {
+  background: #b35b50;
+}
+.focus-follow-up .focus-count,
+.focus-today .focus-count {
+  background: #b07a22;
+}
+
+/* Calendar */
+.cal-add-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+.cal-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.cal-attention {
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  background: #fdf6f4;
+  border: 1px solid #ecc9c2;
+  border-left: 4px solid #b35b50;
+  border-radius: 6px;
+}
+.cal-attention-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #8a4a3f;
+}
+.cal-attention ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.cal-attention-item {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  width: 100%;
+  padding: 7px 9px;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: pointer;
+}
+.cal-attention-item:hover {
+  border-color: #b35b50;
+}
+.cal-attention-text {
+  font-weight: 600;
+}
+.cal-attention-item small {
+  color: var(--muted);
+}
+.cal-task-overdue {
+  color: #7d3a30;
+  background: #fbefec;
+  border-color: #ecc9c2;
+  border-left-color: #b35b50;
+  font-weight: 600;
+}
+.cal-task-important:not(.cal-task-overdue) {
+  border-left-color: var(--violet);
+  border-left-width: 4px;
+  font-weight: 600;
+}
+.cal-conflict {
+  background: #fbefec;
+  box-shadow: inset 0 0 0 1px #b35b50;
+}
+.cal-block.cal-open-end {
+  border-bottom: 2px dashed #b35b50;
+}
+.cal-now {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 0;
+  border-top: 2px solid #b35b50;
+  pointer-events: none;
+}
+.cal-now::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  background: #b35b50;
+  border-radius: 50%;
+}
+.cal-overdue-text {
+  color: #a2473b;
+}
+.cal-agenda-overdue {
+  padding-bottom: 6px;
+  border-bottom: 1px dashed #ecc9c2;
+}
+.cal-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.cal-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.cal-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 0 0 7px;
+  font-size: 11px;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-left: 3px solid var(--violet);
+  box-shadow: none;
+}
+.cal-legend-item.cal-deadline {
+  border-left-color: #c9892b;
+}
+.cal-legend-item.cal-milestone {
+  border-left-color: #5f8f6d;
+}
+.cal-legend-item.cal-task {
+  border-left-color: var(--muted);
+}
+.cal-legend-item.cal-conflict {
+  border-left-color: #b35b50;
+}
+
+:root[data-theme="dark"] .tag-important,
+:root[data-theme="dark"] .tag-overdue {
+  color: #e8b2a5;
+  border-color: #6b3d36;
+  background: #3a2623;
+}
+:root[data-theme="dark"] .attention-item.row-overdue {
+  background: #33221f;
+}
+:root[data-theme="dark"] .attention-item.row-follow-up {
+  background: #322a1c;
+}
+:root[data-theme="dark"] .task-due-overdue {
+  color: #eca99a;
+}
+:root[data-theme="dark"] .task-due-today,
+:root[data-theme="dark"] .task-due-soon {
+  color: #dcb67f;
+}
+:root[data-theme="dark"] .cal-attention {
+  background: #33221f;
+  border-color: #6b3d36;
+}
+:root[data-theme="dark"] .cal-attention-title {
+  color: #eca99a;
+}
+:root[data-theme="dark"] .cal-task-overdue,
+:root[data-theme="dark"] .cal-conflict {
+  color: #f1d2cb;
+  background: #3a2623;
+  border-color: #6b3d36;
+}
+:root[data-theme="dark"] .cal-overdue-text {
+  color: #eca99a;
+}
+:root[data-theme="dark"] .cal-legend-item {
+  color: var(--muted);
+  background: none;
+}
+@media (max-width: 760px) {
+  .cal-add-actions {
+    width: 100%;
+  }
+  .cal-add-actions .button {
+    flex: 1;
+  }
+}

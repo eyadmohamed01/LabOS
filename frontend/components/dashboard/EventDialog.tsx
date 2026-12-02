@@ -16,6 +16,7 @@ const kinds: { id: Kind; label: "Meeting" | "Deadline" | "Milestone" }[] = [
 export function EventDialog({
   event,
   defaultDate,
+  me,
   people,
   projects,
   onSave,
@@ -24,6 +25,8 @@ export function EventDialog({
 }: {
   event?: TimelineItem;
   defaultDate: string;
+  /** Session user. New events include them as an attendee, so overlaps with their other meetings are caught. */
+  me: string;
   people: Person[];
   projects: { id: string; name: string }[];
   onSave: (event: TimelineItem) => void;
@@ -41,7 +44,9 @@ export function EventDialog({
   const [endTime, setEndTime] = useState(event ? (event.endTime ?? "") : "10:00");
   const [location, setLocation] = useState(event?.location ?? "");
   const [projectId, setProjectId] = useState(event?.projectId ?? "");
-  const [attendeeIds, setAttendeeIds] = useState<string[]>(event?.attendeeIds ?? []);
+  const [attendeeIds, setAttendeeIds] = useState<string[]>(
+    event?.attendeeIds ?? (people.some((person) => person.id === me) ? [me] : []),
+  );
   const [description, setDescription] = useState(event?.description ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -126,6 +131,13 @@ export function EventDialog({
             {badRange && (
               <p className="field-error field-wide" role="alert">
                 {t("The end time must be after the start time.")}
+              </p>
+            )}
+            {!endTime && !badRange && (
+              <p className="field-hint field-wide">
+                {t(
+                  "Without an end time, the meeting is shown and checked for overlaps as one hour.",
+                )}
               </p>
             )}
           </>

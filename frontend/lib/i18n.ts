@@ -310,8 +310,6 @@ const german = {
   "Assigned by {name}": "Zugewiesen von {name}",
   "{count} days overdue": "{count} Tage überfällig",
   Important: "Wichtig",
-  "Changing this deadline will remove its link to the event-relative offset.":
-    "Wenn Sie diese Frist ändern, wird die Verknüpfung mit dem Termin-Versatz entfernt.",
   "Event updated. Linked task deadlines were recalculated.":
     "Termin aktualisiert. Fristen verknüpfter Aufgaben wurden neu berechnet.",
   "Calendar changed – a linked task is now overdue.":
@@ -323,6 +321,25 @@ const german = {
   "{first} overlaps {second}": "{first} überschneidet sich mit {second}",
   "Decide which meeting to move before confirming attendance.":
     "Entscheiden Sie, welcher Termin verschoben wird, bevor Sie zusagen.",
+  // Calendar PR follow-up
+  "Changing the deadline or the linked event removes the event-relative offset.":
+    "Wenn Sie die Frist oder den verknüpften Termin ändern, wird der terminbezogene Versatz entfernt.",
+  "Waiting since {date}": "Ausstehend seit {date}",
+  "no end time": "keine Endzeit",
+  "A meeting without an end time is counted as one hour.":
+    "Ein Termin ohne Endzeit wird als eine Stunde gerechnet.",
+  "Without an end time, the meeting is shown and checked for overlaps as one hour.":
+    "Ohne Endzeit wird der Termin als eine Stunde dargestellt und auf Überschneidungen geprüft.",
+  "Task due": "Aufgabe fällig",
+  "Your task": "Ihre Aufgabe",
+  "Needs your attention": "Braucht Ihre Aufmerksamkeit",
+  "{count} overdue tasks": "{count} überfällige Aufgaben",
+  "Today: {events} events · {tasks} due":
+    "Heute: {events} Termine · {tasks} fällig",
+  "Next: {title} at {time}": "Als Nächstes: {title} um {time}",
+  Legend: "Legende",
+  "Due today": "Heute fällig",
+  "Due tomorrow": "Morgen fällig",
 } as const;
 
 export type TranslationKey = keyof typeof german;

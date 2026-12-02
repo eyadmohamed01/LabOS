@@ -3,6 +3,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import type { Person, TimelineItem } from "../../types/dashboard";
 import type { Task, TaskStatus } from "../../types/tasks";
+import { offsetIsCleared } from "../../lib/tasks";
 import { Dialog } from "./Dialog";
 import { useLocale } from "./LocaleProvider";
 
@@ -25,6 +26,7 @@ export function TaskDialog({
   milestones,
   me,
   today,
+  defaultDueDate,
   onSave,
   onClose,
 }: {
@@ -37,6 +39,8 @@ export function TaskDialog({
   /** Session user id (the same id used by filters, calendar and alerts). */
   me: string;
   today: string;
+  /** Pre-fills the deadline of a NEW task (e.g. the day chosen in the Calendar). */
+  defaultDueDate?: string;
   onSave: (task: Task) => void;
   onClose: () => void;
 }) {
@@ -51,7 +55,7 @@ export function TaskDialog({
   const [assignedById, setAssignedById] = useState(
     task?.requesterId ?? task?.createdById ?? me,
   );
-  const [dueDate, setDueDate] = useState(task?.dueDate ?? "");
+  const [dueDate, setDueDate] = useState(task?.dueDate ?? defaultDueDate ?? "");
   const [dueTime, setDueTime] = useState(task?.dueTime ?? "");
   const [projectId, setProjectId] = useState(task?.projectId ?? "");
   const [priority, setPriority] = useState(task?.priority ?? "normal");
@@ -76,12 +80,10 @@ export function TaskDialog({
     }
   }
 
-  // §19: editing a derived deadline (or the linked event) turns the task into an absolute one.
-  const deadlineEdited =
-    !!task?.offset &&
-    (dueDate !== (task.dueDate ?? "") || (dueTime || "") !== (task.dueTime ?? ""));
-  const keepOffset =
-    !!task?.offset && !deadlineEdited && eventId === (task.eventId ?? "");
+  // §19: editing a derived deadline, or choosing another linked event, turns the task into an absolute one.
+  // ONE condition decides both the warning and whether the offset survives the save.
+  const offsetWillBeCleared = offsetIsCleared(task, { dueDate, dueTime, eventId });
+  const keepOffset = !!task?.offset && !offsetWillBeCleared;
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -193,10 +195,10 @@ export function TaskDialog({
             onChange={(event) => setDueTime(event.target.value)}
           />
         </label>
-        {deadlineEdited && (
+        {offsetWillBeCleared && (
           <p className="field-error field-wide" role="status">
             {t(
-              "Changing this deadline will remove its link to the event-relative offset.",
+              "Changing the deadline or the linked event removes the event-relative offset.",
             )}
           </p>
         )}
