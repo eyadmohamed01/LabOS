@@ -42,6 +42,10 @@ export interface AttentionItem {
   assigneeId: string;
   priority: "high" | "normal" | "low";
   dueDate?: string;
+  /** Follow-ups: last contact with the person being waited on (YYYY-MM-DD). Feeds the §24 trigger. */
+  waitingSince?: string;
+  /** Follow-ups: overrides the global follow-up threshold (working days). */
+  followUpAfterDays?: number;
 }
 
 export interface TimelineItem {
@@ -64,4 +68,6 @@ export interface ItemDetail {
   projectId?: string;
   facts: { label: string; value: string }[];
   attentionId?: string;
+  /** Set for calendar events so the detail dialog can offer "Edit". */
+  eventId?: string;
 }

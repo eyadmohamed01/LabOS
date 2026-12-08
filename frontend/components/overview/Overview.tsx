@@ -11,11 +11,16 @@ import { WorkInsights, WorkMetrics } from "./WorkMetrics";
 export function Overview() {
   const {
     firstUse,
-    items,
+    attention,
     completedIds,
-    schedule,
+    tasks,
+    events,
+    conflictIds,
+    sessionUserId,
+    workspacePeople,
     activeProjects,
-    focusCapture,
+    openTaskForm,
+    openTask,
     toggleItem,
     openDetail,
     openProject,
@@ -24,11 +29,16 @@ export function Overview() {
   if (firstUse)
     return (
       <EmptyDashboard
-        items={items}
+        items={attention}
+        tasks={tasks}
         completedIds={completedIds}
         referenceDate={workspaceDate}
-        onAddTask={focusCapture}
+        events={events}
+        conflicts={conflictIds}
+        me={sessionUserId}
+        onAddTask={() => openTaskForm()}
         onToggle={toggleItem}
+        onOpenTask={openTask}
         onDetail={openDetail}
       />
     );
@@ -36,27 +46,32 @@ export function Overview() {
   return (
     <>
       <WorkMetrics
-        items={items}
-        completedIds={completedIds}
-        schedule={schedule}
+        tasks={tasks}
+        schedule={events}
         referenceDate={workspaceDate}
       />
       <div className="dashboard-zones">
         <div className="work-zone">
           <AttentionPanel
-            items={items}
+            items={attention}
             completedIds={completedIds}
             onToggle={toggleItem}
             onDetail={openDetail}
           />
-          <WorkInsights items={items} completedIds={completedIds} />
+          <WorkInsights tasks={tasks} people={workspacePeople} />
         </div>
-        <TimelinePanel items={schedule} onDetail={openDetail} />
+        <TimelinePanel
+          items={events}
+          conflicts={conflictIds}
+          tasks={tasks}
+          me={sessionUserId}
+          onDetail={openDetail}
+          onOpenTask={openTask}
+        />
       </div>
       <ActiveProjects
         projects={activeProjects}
-        items={items}
-        completedIds={completedIds}
+        tasks={tasks}
         onProject={openProject}
       />
     </>

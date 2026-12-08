@@ -32,6 +32,17 @@ interface IndexedItem extends SearchDocument {
   detail: ItemDetail;
 }
 
+// One mapper so every task result indexes the same people: assignee, assigner (requester) and creator.
+function taskPeople(task: Task): string {
+  return [
+    ...new Set(
+      [task.ownerId, task.requesterId, task.createdById]
+        .map((id) => (id ? getPerson(id)?.name : undefined))
+        .filter(Boolean),
+    ),
+  ].join(" ");
+}
+
 function Highlighted({ value, query }: { value: string; query: string }) {
   return (
     <>
@@ -62,7 +73,7 @@ export function SearchDialog({
   onSelect,
   projects,
   timelineItems,
-  tasks,
+  tasks = [],
 }: {
   items: AttentionItem[];
   completedIds: ReadonlySet<string>;
@@ -70,8 +81,8 @@ export function SearchDialog({
   onSelect: (detail: ItemDetail) => void;
   projects: Project[];
   timelineItems: TimelineItem[];
-  /** Shared workspace task projection. Overview records are indexed above. */
-  tasks: Task[];
+  /** Fully specified workspace tasks (current statuses applied). Overview items are not repeated here. */
+  tasks?: Task[];
 }) {
   const { t, text, locale, formatDate } = useLocale();
   const [query, setQuery] = useState("");
@@ -82,8 +93,13 @@ export function SearchDialog({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const listId = useId();
+  const taskById = useMemo(
+    () => new Map(tasks.map((task) => [task.id, task])),
+    [tasks],
+  );
   const indexed = useMemo<IndexedItem[]>(
     () => [
+
       ...items.map((item): IndexedItem => ({
         id: `task-${item.id}`,
         type: "task",
@@ -91,9 +107,14 @@ export function SearchDialog({
         description: item.description,
         status: completedIds.has(item.id) ? "resolved" : "open",
         project: getProject(item.projectId)?.name ?? "",
-        people: getPerson(item.assigneeId)?.name ?? "",
+        people: taskById.has(item.id)
+          ? taskPeople(taskById.get(item.id)!)
+          : (getPerson(item.assigneeId)?.name ?? ""),
         labels: `${item.label} ${text(item.label)} ${item.priority ?? "normal"} ${text(item.priority ?? "normal")}`,
-        detail: attentionDetail(item, locale),
+        // Prefer the full task detail (requester, creator, deadline…) when we have the task.
+        detail: taskById.has(item.id)
+          ? taskDetail(taskById.get(item.id)!, locale, tasks, timelineItems)
+          : attentionDetail(item, locale),
       })),
       ...tasks
         .filter((task) => !items.some((item) => item.id === task.id))
@@ -107,12 +128,9 @@ export function SearchDialog({
               ? "resolved"
               : "open",
           project: getProject(task.projectId)?.name ?? "",
-          people: [task.ownerId, task.requesterId]
-            .map((id) => (id ? getPerson(id)?.name : undefined))
-            .filter(Boolean)
-            .join(" "),
+          people: taskPeople(task),
           labels: `${statusLabels[task.status]} ${text(statusLabels[task.status])} ${task.milestone ? "Milestone" : ""} ${task.priority ?? "normal"} ${text(task.priority ?? "normal")}`,
-          detail: taskDetail(task, locale),
+          detail: taskDetail(task, locale, tasks, timelineItems),
         })),
       ...projects.map((item): IndexedItem => ({
         id: `project-${item.id}`,
@@ -141,6 +159,7 @@ export function SearchDialog({
       items,
       completedIds,
       tasks,
+      taskById,
       projects,
       timelineItems,
       locale,

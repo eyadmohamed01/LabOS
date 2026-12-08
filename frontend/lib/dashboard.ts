@@ -1,4 +1,9 @@
-import { people, projects, workspaceDate } from "./dashboardData";
+import {
+  emptyWorkspaceUser,
+  people,
+  projects,
+  workspaceDate,
+} from "./dashboardData";
 import { translate, type Locale } from "./i18n";
 import type {
   AttentionItem,
@@ -25,7 +30,10 @@ export function getProject(id?: string) {
 }
 
 export function getPerson(id: string) {
-  return people.find((person) => person.id === id);
+  return (
+    people.find((person) => person.id === id) ??
+    (id === emptyWorkspaceUser.id ? emptyWorkspaceUser : undefined)
+  );
 }
 
 export function addDays(date: string, days: number): string {
@@ -69,6 +77,7 @@ export function timelineDetail(
     eyebrow: item.kind,
     description: item.description,
     projectId: item.projectId,
+    eventId: item.id,
     facts: [
       {
         label: "When",
