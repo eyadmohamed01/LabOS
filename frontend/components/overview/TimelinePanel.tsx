@@ -1,39 +1,96 @@
 "use client";
 import { useLocale } from "../providers/LocaleProvider";
 
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { addDays, timelineDetail, timelinePeriod } from "../../lib/dashboard";
-import { currentUserId, workspaceDate } from "../../lib/dashboardData";
-import { conflictingEvents } from "../../lib/dashboardInsights";
+import { workspaceDate, workspaceTime } from "../../lib/dashboardData";
+import { calendarDeadlines, isOverdue } from "../../lib/tasks";
 import type { ItemDetail, TimelineItem } from "../../types/dashboard";
+import type { Task } from "../../types/tasks";
 import { Icon } from "../ui/Icon";
 
 const periods = ["Today", "Tomorrow", "Coming up", "Later"] as const;
 
+type Entry =
+  | { type: "event"; key: string; date: string; sort: string; event: TimelineItem }
+  | { type: "task"; key: string; date: string; sort: string; task: Task };
+
 export function TimelinePanel({
   items,
+  conflicts,
+  tasks = [],
+  me,
   onDetail,
+  onOpenTask,
   emptyContent,
 }: {
   items: TimelineItem[];
+  /** Ids of events that overlap another meeting of the session user (derived once, shared with the Calendar). */
+  conflicts: ReadonlySet<string>;
+  /** Current tasks: the session user's upcoming deadlines are listed next to the events. */
+  tasks?: Task[];
+  me?: string;
   onDetail: (detail: ItemDetail) => void;
+  onOpenTask?: (task: Task) => void;
   emptyContent?: ReactNode;
 }) {
   const { t, text, locale, formatDate } = useLocale();
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [onlyDeadlines, setOnlyDeadlines] = useState(false);
-  const visibleItems = items.filter(
-    (item) => !onlyDeadlines || item.kind === "deadline",
+  // Upcoming deadlines of my tasks. Overdue ones are in Attention, and a task that just mirrors its linked
+  // event is not listed twice.
+  const upcomingTasks = useMemo(
+    () =>
+      me && onOpenTask
+        ? calendarDeadlines(tasks, items, me, workspaceDate, workspaceTime).filter(
+            (task) =>
+              task.dueDate! >= workspaceDate &&
+              !isOverdue(task, workspaceDate, workspaceTime),
+          )
+        : [],
+    [tasks, items, me, onOpenTask],
   );
-  const conflicts = conflictingEvents(items, currentUserId);
-  const nextDeadline = items
-    .filter((item) => item.kind === "deadline" && item.date >= workspaceDate)
-    .sort((a, b) =>
-      `${a.date}${a.time ?? "23:59"}`.localeCompare(
-        `${b.date}${b.time ?? "23:59"}`,
-      ),
-    )[0];
+  const entries: Entry[] = [
+    ...items
+      .filter((item) => !onlyDeadlines || item.kind === "deadline")
+      .map((event): Entry => ({
+        type: "event",
+        key: event.id,
+        date: event.date,
+        sort: `${event.date}${event.time ?? "00:00"}`,
+        event,
+      })),
+    ...upcomingTasks.map((task): Entry => ({
+      type: "task",
+      key: `task:${task.id}`,
+      date: task.dueDate!,
+      sort: `${task.dueDate}${task.dueTime ?? "23:59"}`,
+      task,
+    })),
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
+  const next = [
+    ...items
+      .filter((item) => item.kind === "deadline" && item.date >= workspaceDate)
+      .map((event) => ({
+        sort: `${event.date}${event.time ?? "23:59"}`,
+        title: event.title,
+        date: event.date,
+        time: event.time,
+        open: () => onDetail(timelineDetail(event, locale)),
+      })),
+    ...upcomingTasks.map((task) => ({
+      sort: `${task.dueDate}${task.dueTime ?? "23:59"}`,
+      title: task.title,
+      date: task.dueDate!,
+      time: task.dueTime,
+      open: () => onOpenTask?.(task),
+    })),
+  ].sort((a, b) => a.sort.localeCompare(b.sort));
+  const nextDeadline = next[0];
+  const todayCount =
+    items.filter((item) => item.date === workspaceDate).length +
+    upcomingTasks.filter((task) => task.dueDate === workspaceDate).length;
 
   function toggle(period: string) {
     setCollapsed((previous) => {
@@ -44,7 +101,8 @@ export function TimelinePanel({
     });
   }
 
-  if (items.length === 0 && emptyContent) return emptyContent;
+  if (items.length === 0 && upcomingTasks.length === 0 && emptyContent)
+    return emptyContent;
 
   return (
     <section aria-labelledby="timeline-heading" className="timeline-zone">
@@ -56,16 +114,14 @@ export function TimelinePanel({
           </h2>
         </div>
         <span className="timeline-today-count">
-          {t("{count} today", {
-            count: items.filter((item) => item.date === workspaceDate).length,
-          })}
+          {t("{count} today", { count: todayCount })}
         </span>
       </div>
       <div className="panel timeline-panel">
         {nextDeadline && (
           <button
             className="next-deadline"
-            onClick={() => onDetail(timelineDetail(nextDeadline, locale))}
+            onClick={nextDeadline.open}
           >
             <span className="next-deadline-icon">
               <Icon name="clock" size={21} />
@@ -101,8 +157,8 @@ export function TimelinePanel({
         </div>
         <div className="timeline-groups">
           {periods.map((period) => {
-            const group = visibleItems.filter(
-              (item) => timelinePeriod(item.date) === period,
+            const group = entries.filter(
+              (entry) => timelinePeriod(entry.date) === period,
             );
             const isCollapsed = collapsed.has(period);
             const groupId = `timeline-${period.toLowerCase().replaceAll(" ", "-")}`;
@@ -133,9 +189,47 @@ export function TimelinePanel({
                 </button>
                 <div id={groupId} hidden={isCollapsed}>
                   <ul className="timeline-list">
-                    {group.map((item) => (
+                    {group.map((entry) => {
+                      if (entry.type === "task")
+                        return (
                       <li
-                        key={item.id}
+                        key={entry.key}
+                        className={`timeline-item timeline-task${entry.task.priority === "high" ? " timeline-important" : ""}`}
+                      >
+                        <span className="timeline-time">
+                          {entry.task.dueTime ?? formatDate(entry.task.dueDate!)}
+                        </span>
+                        <button
+                          className="timeline-entry"
+                          onClick={() => onOpenTask?.(entry.task)}
+                        >
+                          <span className="timeline-entry-title">
+                            {entry.task.title}
+                            <span className="event-tag tag-task">
+                              {t("Task due")}
+                            </span>
+                            {entry.task.priority === "high" && (
+                              <span className="event-tag tag-important">
+                                {t("Important")}
+                              </span>
+                            )}
+                          </span>
+                          <span className="timeline-entry-meta">
+                            <Icon name="check" size={12} />
+                            {t("Your task")}
+                            {period !== "Today" && period !== "Tomorrow" && (
+                              <span>
+                                · {formatDate(entry.task.dueDate!, { weekday: "short" })}
+                              </span>
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                        );
+                      const item = entry.event;
+                      return (
+                      <li
+                        key={entry.key}
                         className={`timeline-item timeline-${item.kind}${conflicts.has(item.id) ? " timeline-conflict" : ""}`}
                       >
                         <span className="timeline-time">
@@ -195,7 +289,8 @@ export function TimelinePanel({
                           </span>
                         </button>
                       </li>
-                    ))}
+                      );
+                    })}
                   </ul>
                   {group.length === 0 && (
                     <p className="timeline-empty">

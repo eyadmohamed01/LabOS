@@ -46,12 +46,13 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
     activeProjects,
     workspacePeople,
     unresolvedCount,
+    alertCount,
     detail,
+    form,
     closeDetail,
+    closeForm,
     openProject,
-    captureRef,
-    capture,
-    focusCapture,
+    openTaskForm,
     dismissNotice,
   } = useWorkspace();
 
@@ -81,6 +82,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
   function changePreview(next: DashboardPreview) {
     setOverlay(null);
     closeDetail();
+    closeForm();
     dismissNotice();
     const url = new URL(window.location.href);
     if (next === "empty") url.searchParams.set("dashboard", "empty");
@@ -147,20 +149,27 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
         (target.matches("input, textarea, select") || target.isContentEditable)
       )
         return;
-      if (event.ctrlKey || event.metaKey || event.altKey || overlay || detail)
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        overlay ||
+        detail ||
+        form
+      )
         return;
       if (event.key === "/") {
         event.preventDefault();
         setOverlay("search");
       }
-      if (event.key.toLowerCase() === "n" && captureRef.current) {
+      if (event.key.toLowerCase() === "n") {
         event.preventDefault();
-        focusCapture();
+        openTaskForm();
       }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [overlay, detail, navigationOpen, closeNavigation, captureRef, focusCapture]);
+  }, [overlay, detail, form, navigationOpen, closeNavigation, openTaskForm]);
 
   return (
     <div className="app-shell">
@@ -187,7 +196,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
           open={navigationOpen}
           attentionCount={unresolvedCount}
           projects={activeProjects}
-          memberCount={workspacePeople.length}
+          memberCount={firstUse ? 0 : workspacePeople.length}
           firstUse={firstUse}
           onProject={(id) => {
             setOverlay(null);
@@ -204,7 +213,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
           pageTitle={pageTitle}
           menuRef={menuRef}
           navigationOpen={navigationOpen}
-          hasNotifications={unresolvedCount > 0}
+          hasNotifications={alertCount > 0}
           onOpenNavigation={() => setOverlay("navigation")}
           onOpenSearch={() => setOverlay("search")}
           onOpenNotifications={() => setOverlay("notifications")}
@@ -251,14 +260,7 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
               </p>
             </div>
           )}
-          {route && (
-            <QuickCapture
-              key={preview}
-              projects={activeProjects}
-              inputRef={captureRef}
-              onCapture={capture}
-            />
-          )}
+          {route && <QuickCapture onAdd={() => openTaskForm()} />}
           {children}
           <footer className="workspace-footer">
             <span className="footer-brand">LabOS</span>

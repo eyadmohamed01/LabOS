@@ -6,23 +6,24 @@ import { TasksView } from "./TasksView";
 export function WorkspaceTasks() {
   const {
     tasks,
-    items,
+    sessionUserId,
     activeProjects,
     workspacePeople,
     toggleItem,
-    openDetail,
-    focusCapture,
+    openTask,
+    openTaskForm,
   } = useWorkspace();
 
   return (
     <TasksView
       tasks={tasks}
-      items={items}
+      me={sessionUserId}
       projects={activeProjects}
       people={workspacePeople}
       onToggle={toggleItem}
-      onDetail={openDetail}
-      onAddTask={focusCapture}
+      onOpen={openTask}
+      onEdit={(task) => openTaskForm(task)}
+      onAddTask={() => openTaskForm()}
     />
   );
 }

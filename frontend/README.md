@@ -2,7 +2,7 @@
 
 Next.js application for LabOS, written in React and TypeScript.
 
-The operational dashboard opens at `/overview` and the task dashboard at `/tasks`. Both routes share the workspace layout. Opening `/` redirects to Overview. Other sidebar sections are disabled until their features are available.
+The operational dashboard opens at `/overview`, the task dashboard at `/tasks` and the calendar at `/calendar`. All three routes share the workspace layout. Opening `/` redirects to Overview. Other sidebar sections are disabled until their features are available.
 
 Run it from the repository root:
 
@@ -22,9 +22,9 @@ make dev
 ## Dashboard frontend
 
 - `app/(workspace)/layout.tsx` mounts the shared workspace layout. Its pages mount the Overview and Tasks components.
-- `components/layout/` contains the workspace shell, sidebar, top bar, theme toggle and shared overlays. Quick Capture is composed in the shell so drafts survive navigation between Overview and Tasks.
-- `components/providers/` owns locale and workspace session state. `WorkspaceProvider` supplies captures, task status, the current schedule and derived tasks to the layout and pages.
-- `components/overview/`, `components/tasks/` and `components/search/` contain feature UI. `components/ui/` contains shared dialogs, icons and primitives.
+- `components/layout/` contains the workspace shell, sidebar, top bar, theme toggle and shared overlays. The *Add task* bar (Quick Capture) is composed in the shell, and the task and event dialogs are mounted by `WorkspaceOverlays`, so they work from Overview, Tasks and Calendar.
+- `components/providers/` owns locale and workspace session state. `WorkspaceProvider` owns tasks, task edits, events, the task/event forms and everything derived from them (Attention, conflicts, bell alerts), and supplies it to the layout and pages.
+- `components/overview/`, `components/tasks/`, `components/calendar/` and `components/search/` contain feature UI. `components/ui/` contains shared dialogs, icons and primitives.
 - `lib/dashboardData.ts` holds typed sample data, separate from rendering. Its reference date is **18 November 2026**, with schedule times in Berlin (CET).
 - `types/dashboard.ts` defines the data contracts; `lib/dashboard.ts` contains date formatting and detail projections.
 - Projects show phase, the next milestone, and live open/overdue task counts. Research progress is not represented as a percentage.
@@ -38,18 +38,37 @@ make dev
 
 Capture, task resolution/reopening, and Undo update React state only. Refreshing resets the workspace. Capture IDs are session-local identifiers that also work over HTTP/LAN without secure-context browser APIs. Search covers the dashboard’s sample tasks, projects, and schedule entries. Item and project dialogs show their context without leaving the current workspace route. There are no new API endpoints, calendar connections, document downloads, authentication flows, or persistent writes.
 
-Keyboard support includes `N` to focus capture, `/` to open search, `Escape` to close dialogs/navigation, and a skip link. Shortcuts do not intercept text entry. Native dialogs contain focus; the mobile navigation contains focus and makes background content inert.
+Keyboard support includes `N` to add a task, `/` to open search, `Escape` to close dialogs/navigation, and a skip link. Shortcuts do not intercept text entry. Native dialogs contain focus; the mobile navigation contains focus and makes background content inert.
 
 ## Tasks page
 
 Sidebar → **Tasks** opens `/tasks`, built from the Implementation Brief (§8–§10, §15, §24, §34).
 
-- `types/tasks.ts` is the Task model: owner, requester, deadline (date + optional time), status (`open`, `in-progress`, `completed`, `cancelled`), last external contact, follow-up threshold, milestone flag and `blocksId`. There is deliberately **no "waiting" status**; waiting is derived from owner/requester.
-- `lib/tasks.ts` holds all rules as pure functions (no clock, no React): owner/requester relationship, overdue (date-only deadlines become overdue the next day), working-day arithmetic (Mon–Fri, no holidays), the five-condition follow-up trigger with the 5-working-day default, derived blockers, and the saved views.
-- Saved views (tabs with live counts): Active, My overdue, Waiting for others, Others waiting for me, Due this week, Blocked milestones, Completed. "Open Decisions" belongs to the future Decisions section.
-- `lib/taskData.ts` is fictional sample data covering every rule. `components/tasks/TasksView.tsx` receives the shared `Task[]` projection, so an API adapter can replace the sample data at the provider boundary. `attentionToTask` converts Overview items and treats follow-ups owned by someone else as "waiting for".
-- Not yet implemented: creating tasks with owner/requester/deadline (Quick Capture still creates simple tasks), the "Reply received" action, event-relative deadlines (data model only), and status changes other than resolve/reopen.
-- Tests: `node --test tests/tasks.test.mjs`.
+- **One way to add a task:** the *Add task* button (or the `N` key) opens `components/tasks/TaskDialog.tsx`: title, description, assigned to, assigned by (defaults to you; the person who assigns a task is its creator and the one waiting for the result, and assigning to yourself makes it personal), due date and time, project, priority, plus *More details* (linked event, follow-up threshold, last contact, milestone, blocks milestone). Every task has an **Edit** button on its row and in its detail dialog; editing also offers the status (open / in progress / completed / cancelled).
+- `types/tasks.ts` is the Task model. There is deliberately **no "waiting" status**; waiting is derived from owner/requester.
+- `lib/tasks.ts` holds the rules as pure functions: owner/requester relationship, overdue, Mon–Fri working days, the follow-up trigger (5 working days by default), derived blockers, the saved views, and `composeTasks`, which merges Overview items, workspace tasks and edits into the single list used by the Tasks page, search and calendar.
+- Saved views (tabs with live counts): Active, My overdue, Waiting for others, Others waiting for me, Due this week, Blocked milestones, Completed. Filter dropdowns only offer projects and people that exist in the *current* view and are hidden when there is nothing to choose.
+- **One session user:** ownership, task views, the calendar and alerts all use the same user id. In the empty workspace that is the professor (`emptyWorkspaceUser`), so a task is never saved without an owner.
+- **One clock:** every overdue check (My overdue, Attention, bell, event-move warnings) uses the same Berlin date *and time* (`workspaceDate` / `workspaceTime`, sample values; `berlinClock()` in `lib/tasks.ts` returns the real ones). A timed deadline is overdue on the same day once its time has passed; a date-only deadline becomes overdue the next day.
+- Overview items and tasks stay in sync: new tasks also appear in Attention, metrics and search. Attention, metrics, project counts and the bell are **derived from the current task state** (`deriveAttention`, `taskAlerts` in `lib/tasks.ts`): after a due date or assignee changes, labels such as "2 days overdue" are recalculated, and a task that is no longer overdue is relabelled with its due date instead of disappearing. `deriveAttention` checks **every current task** (Overview items and workspace tasks) with `attentionReason`, the same eligibility as the Tasks page and the bell; a captured task has one entry, and `sortAttention` orders them overdue → calendar conflicts → follow-ups → rest.
+- **Metrics, project counts and charts** count the full task list (`taskMetrics`, `projectCounts`). *Captured* means tasks created with Add task this session (`source: "capture"`), independent of their current state.
+- **Calendar conflicts** are derived from the current events with one overlap rule (`conflictPairs`, shared with the Calendar), each with a stable id, so Overview and the bell show a warning exactly while the overlap exists. Marking a conflict resolved applies to **one continuous overlap**: `settleAcknowledgments` forgets the acknowledgment when the meetings stop overlapping, so the warning returns if they clash again. A meeting **without an end time** counts as one hour everywhere (`eventInterval` in `lib/calendar.ts`, used by both the grid and the overlap rule) and is labelled "no end time".
+- **Bell alerts** come from all tasks (not only Overview items), one alert per task, strongest reason wins: *overdue* (my task, deadline passed) > *follow-up* (§24 trigger) > *important* (my high-priority task due within 7 days) > *upcoming* (my task due within 2 days), plus calendar-conflict warnings.
+- `lib/taskData.ts` is fictional sample data. Tests: `node --test tests/*.test.mjs`.
+
+## Calendar
+
+Sidebar → **Calendar** opens `/calendar` (`components/calendar/CalendarView.tsx`, maths in `lib/calendar.ts`): Month, Week and Day (time grid, overlapping events side by side, all-day row), and a 30-day Agenda. Weeks start on Monday. Task deadlines owned by the current user can be overlaid (*Add task* creates one for the chosen day). Overlapping meetings, overdue and high-priority tasks are emphasised, with a "Needs your attention" box, a today summary and a legend. The Timeline lists the same upcoming task deadlines next to events. The Week and Day grids cover the full day (00:00–24:00), so early and late events are placed correctly. *Add event* / *Edit* / *Delete* use `EventDialog.tsx`; new events also show in the Overview timeline. **Moving an event recalculates the deadlines of tasks linked to it with an offset** (calendar or working days, §19; offset 0 follows the event's date and time) and warns only when a task *becomes* overdue because of the move (not when it already was). **Offsets cannot be created in the task form yet:** linking a new task to an event only copies the event's date and time as an absolute deadline; offsets come from data (sample data, or the API once it exists). Editing a derived deadline by hand (or changing its linked event) removes the offset after a warning (`offsetIsCleared`, one condition for warning and save). **Deleting an event** keeps its linked tasks with their current deadline and removes the link. Events use the existing three kinds (meeting, deadline, milestone) and are single-day. Recurrence, multi-day events and ICS import are not implemented (the brief requires a maintained ICS library for that).
+
+## Supabase (prepared, not connected)
+
+Nothing calls Supabase yet; the app uses in-memory sample data.
+
+- `lib/taskRepository.ts` is the only persistence layer: `list`, `get`, `create`, `update`, `upsertMany`, `remove`, with a Supabase (REST, no extra dependency) and an in-memory implementation. `getTaskRepository()` returns Supabase only when real keys are present.
+- `supabase/schema.sql` (repository root) is the table definition to run in the Supabase SQL editor. Row Level Security is **enabled with no policies**, so the browser cannot read or write anything until proper workspace-scoped policies exist; a commented template for workspace membership is included. Never add a blanket `using (true)` policy.
+- The repository-root `.env.example` lists the Supabase variables as empty, commented placeholders. Copy it to `.env.local`. The **service-role key is for scripts only**; never prefix it with `NEXT_PUBLIC_` or import it from a component.
+- `frontend/scripts/seed-supabase.mjs` populates the table from `lib/taskData.ts`: dry run by default, `--apply` to send (run from `frontend/`: `node --env-file=.env.local scripts/seed-supabase.mjs --apply`; it reads `NEXT_PUBLIC_SUPABASE_URL` and the service-role key, which belongs only in this script's environment).
+- To connect later: load with `getTaskRepository().list()` in `components/providers/WorkspaceProvider.tsx` and call `create` / `update` from `saveTask`.
 
 ## Empty dashboard preview
 
