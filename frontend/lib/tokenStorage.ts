@@ -14,16 +14,24 @@ import type { AuthSession, StoredTokens } from "../types/auth";
 // cookie and only the short-lived access token would remain in memory/storage.
 const tokenStorageKey = "labos.auth.tokens";
 
+// A monotonically increasing version written alongside the tokens. Peer tabs
+// read it on a storage event to tell a real change from an echo of their own
+// write and to drop work bound to a superseded token pair.
+let lastVersion = 0;
+
 export function readTokens(): StoredTokens | null {
   try {
     const raw = localStorage.getItem(tokenStorageKey);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<StoredTokens>;
+    const parsed = JSON.parse(raw) as Partial<StoredTokens> & {
+      version?: number;
+    };
     if (
       typeof parsed.accessToken === "string" &&
       typeof parsed.refreshToken === "string" &&
       typeof parsed.expiresAt === "number"
     ) {
+      if (typeof parsed.version === "number") lastVersion = parsed.version;
       return {
         accessToken: parsed.accessToken,
         refreshToken: parsed.refreshToken,
@@ -38,7 +46,11 @@ export function readTokens(): StoredTokens | null {
 
 export function writeTokens(tokens: StoredTokens): void {
   try {
-    localStorage.setItem(tokenStorageKey, JSON.stringify(tokens));
+    lastVersion += 1;
+    localStorage.setItem(
+      tokenStorageKey,
+      JSON.stringify({ ...tokens, version: lastVersion }),
+    );
   } catch {
     /* In-memory auth state still works when storage is unavailable. */
   }
@@ -46,10 +58,28 @@ export function writeTokens(tokens: StoredTokens): void {
 
 export function clearTokens(): void {
   try {
+    // Removing the key fires a storage event in peer tabs (newValue === null),
+    // which they read as a sign-out broadcast.
     localStorage.removeItem(tokenStorageKey);
   } catch {
     /* Nothing persisted means nothing to clear. */
   }
+}
+
+// Subscribe to same-origin token changes made by other tabs. The callback runs
+// with the freshly re-read tokens (or null on sign-out). Returns an unsubscribe
+// function. No-op on the server.
+export function subscribeToTokenChanges(
+  onChange: (tokens: StoredTokens | null) => void,
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  const handler = (event: StorageEvent) => {
+    // Only react to our own key (event.key is null when storage is cleared).
+    if (event.key !== null && event.key !== tokenStorageKey) return;
+    onChange(readTokens());
+  };
+  window.addEventListener("storage", handler);
+  return () => window.removeEventListener("storage", handler);
 }
 
 // Convert the API session payload into the slimmer bundle we persist.

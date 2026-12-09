@@ -20,11 +20,20 @@ import {
 import {
   clearTokens,
   readTokens,
+  subscribeToTokenChanges,
   tokensFromSession,
   writeTokens,
 } from "../../lib/tokenStorage";
 
-type AuthStatus = "loading" | "authenticated" | "unauthenticated";
+// "verifying" means tokens exist but the backend has not confirmed them yet;
+// the workspace guard must stay closed until "authenticated". "error" is a
+// recoverable connection failure during verification, with a retry offered.
+type AuthStatus =
+  | "loading"
+  | "verifying"
+  | "authenticated"
+  | "unauthenticated"
+  | "error";
 
 // Refresh this many seconds before the token actually expires, so an in-flight
 // request does not race the expiry boundary.
@@ -42,6 +51,8 @@ interface AuthContextValue {
   getAccessToken: (options?: { force?: boolean }) => Promise<string | null>;
   // Revoke the session on the server (best effort) and clear local tokens.
   signOut: () => Promise<void>;
+  // Re-run verification after a recoverable "error" state.
+  retryVerification: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -55,6 +66,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // De-duplicates concurrent refreshes: the single-use refresh token must not
   // be spent by two requests at once.
   const refreshPromiseRef = useRef<Promise<string | null> | null>(null);
+  // Bumped whenever the active session ends or changes (logout, account swap,
+  // revocation, or a peer-tab change). Async work captures the generation it
+  // started under and discards its result if the generation has moved on, so a
+  // late refresh/verify never writes credentials or identity back into a newer
+  // session. Guards blockers 01 and 04.
+  const generationRef = useRef(0);
 
   const setTokens = useCallback((next: StoredTokens | null) => {
     tokensRef.current = next;
@@ -65,7 +82,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // End the current session locally and advance the generation so any in-flight
+  // refresh/verify tied to it is ignored when it resolves.
   const clearSession = useCallback(() => {
+    generationRef.current += 1;
+    refreshPromiseRef.current = null;
     setTokens(null);
     setUser(null);
     setStatus("unauthenticated");
@@ -73,21 +94,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Spend the stored refresh token for a new session. Shared via a ref so a
   // burst of callers only triggers one network refresh (the token is single
-  // use). Returns the new access token, or null if the session is gone.
+  // use). Results that resolve after the session generation has changed are
+  // discarded so a stale refresh cannot resurrect credentials.
   const runRefresh = useCallback(
     (refreshToken: string): Promise<string | null> => {
       if (!refreshPromiseRef.current) {
+        const generation = generationRef.current;
         refreshPromiseRef.current = (async () => {
           try {
             const session = await refresh(refreshToken);
+            // Session ended or changed while the refresh was in flight: drop
+            // the result without touching storage or identity.
+            if (generation !== generationRef.current) return null;
             setTokens(tokensFromSession(session));
             setUser(session.user);
             return session.access_token;
           } catch {
-            clearSession();
+            // Only clear if this refresh still belongs to the live session.
+            if (generation === generationRef.current) clearSession();
             return null;
           } finally {
-            refreshPromiseRef.current = null;
+            if (generation === generationRef.current) {
+              refreshPromiseRef.current = null;
+            }
           }
         })();
       }
@@ -115,6 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applySession = useCallback(
     (session: AuthSession) => {
+      // A fresh login/registration is a new session: advance the generation so
+      // nothing from a prior session can write over it.
+      generationRef.current += 1;
+      refreshPromiseRef.current = null;
       setTokens(tokensFromSession(session));
       setUser(session.user);
       setStatus("authenticated");
@@ -122,12 +155,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setTokens],
   );
 
-  // Restore any persisted session once, on the client, after hydration. If
-  // tokens exist, confirm them with the backend and load the real user before
-  // reporting "authenticated", so a stored-but-revoked token does not flash the
-  // app before bouncing to login, and so the app never relies on the login
-  // response surviving navigation.
-  useEffect(() => {
+  // Confirm the stored tokens with the backend and load the real user before
+  // reporting "authenticated". The workspace guard stays closed (status is
+  // "verifying") until this resolves, so an unverified or revoked session never
+  // opens the shell. Guards blocker 02.
+  const verifySession = useCallback(async (): Promise<void> => {
     const stored = readTokens();
     tokensRef.current = stored;
     if (!stored) {
@@ -135,58 +167,87 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    let active = true;
-    // One transient-failure retry so an offline restore does not strand the
-    // session in "authenticated" with a null user and no way to recover.
-    const confirm = async (retriesLeft: number): Promise<void> => {
-      const token = await getAccessToken();
-      if (!active) return;
-      if (!token) {
-        // getAccessToken already cleared the session on a failed refresh.
+    const generation = generationRef.current;
+    setStatus("verifying");
+
+    const token = await getAccessToken();
+    if (generation !== generationRef.current) return;
+    if (!token) {
+      // getAccessToken cleared the session on a failed refresh.
+      return;
+    }
+    try {
+      const info = await getSession(token);
+      if (generation !== generationRef.current) return;
+      setUser({ id: info.user_id, email: info.email });
+      setStatus("authenticated");
+    } catch (caught) {
+      if (generation !== generationRef.current) return;
+      if (caught instanceof AuthError && caught.status === 401) {
+        // Token is no longer valid: drop to a guest state.
+        clearSession();
         return;
       }
-      try {
-        const info = await getSession(token);
-        if (!active) return;
-        setUser({ id: info.user_id, email: info.email });
-        setStatus("authenticated");
-      } catch (caught) {
-        if (!active) return;
-        if (caught instanceof AuthError && caught.status === 401) {
-          // Token is no longer valid: drop to a guest state.
-          clearSession();
-          return;
-        }
-        // Transient failure (offline, 5xx): retry once after a short delay,
-        // then give up and let the user proceed on the stored token — the
-        // backend still enforces the bearer token on its own routes.
-        if (retriesLeft > 0) {
-          setTimeout(() => {
-            if (active) void confirm(retriesLeft - 1);
-          }, 2000);
-        } else {
-          setStatus("authenticated");
-        }
-      }
-    };
-    void confirm(1);
-
-    return () => {
-      active = false;
-    };
+      // Transient failure (offline, 5xx): surface a recoverable error so the
+      // guard stays closed and the user can retry, rather than opening the
+      // workspace with an unverified identity.
+      setStatus("error");
+    }
   }, [getAccessToken, clearSession]);
+
+  const retryVerification = useCallback(() => {
+    void verifySession();
+  }, [verifySession]);
+
+  // Restore any persisted session once, on the client, after hydration, and
+  // keep this tab in sync with session changes made in other tabs.
+  useEffect(() => {
+    void verifySession();
+
+    // Cross-tab sync (blocker 04): when a peer tab signs in, out, or renews,
+    // re-read storage and re-verify so this tab does not lag behind.
+    const unsubscribe = subscribeToTokenChanges((next) => {
+      const current = tokensRef.current;
+      const sameTokens =
+        next &&
+        current &&
+        next.accessToken === current.accessToken &&
+        next.refreshToken === current.refreshToken;
+      if (sameTokens) return;
+
+      // A peer changed the session: invalidate any in-flight work here.
+      generationRef.current += 1;
+      refreshPromiseRef.current = null;
+
+      if (!next) {
+        // Peer signed out: stop protected work and become a guest immediately.
+        tokensRef.current = null;
+        setUser(null);
+        setStatus("unauthenticated");
+        return;
+      }
+      // Peer signed in or renewed: adopt the new tokens and re-verify.
+      tokensRef.current = next;
+      void verifySession();
+    });
+
+    return unsubscribe;
+  }, [verifySession]);
 
   const signOut = useCallback(async () => {
     const current = tokensRef.current;
-    // Clear locally first so the UI returns to a guest state immediately.
+    // Capture the generation, then clear locally (which advances it) so a late
+    // refresh for this session cannot write credentials back after logout.
+    const generation = generationRef.current;
     clearSession();
     if (!current) return;
     try {
       await logoutApi(current.accessToken);
     } catch (caught) {
       // If the access token was already expired, the guide says to refresh
-      // once and then log out; if that also fails the session is already
-      // gone, so the local clear above is all that is needed.
+      // once and then log out. Use the refresh token captured for THIS session
+      // directly (not the shared coordinator, which now belongs to the new
+      // guest generation) so revocation targets the session being ended.
       if (caught instanceof AuthError && caught.status === 401) {
         try {
           const session = await refresh(current.refreshToken);
@@ -199,11 +260,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // server until it expires on its own. The local tokens are already
       // cleared, so this device is signed out regardless.
     }
+    // Suppress unused-variable lint while documenting intent: the captured
+    // generation marks the session this logout revokes.
+    void generation;
   }, [clearSession]);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ status, user, applySession, getAccessToken, signOut }),
-    [status, user, applySession, getAccessToken, signOut],
+    () => ({
+      status,
+      user,
+      applySession,
+      getAccessToken,
+      signOut,
+      retryVerification,
+    }),
+    [status, user, applySession, getAccessToken, signOut, retryVerification],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

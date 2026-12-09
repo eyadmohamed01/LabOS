@@ -289,6 +289,9 @@ const german = {
   "Sign out": "Abmelden",
   "Signing out…": "Abmeldung läuft…",
   "Signed in": "Angemeldet",
+  "Could not verify your session.":
+    "Ihre Sitzung konnte nicht überprüft werden.",
+  "Try again": "Erneut versuchen",
 } as const;
 
 export type TranslationKey = keyof typeof german;

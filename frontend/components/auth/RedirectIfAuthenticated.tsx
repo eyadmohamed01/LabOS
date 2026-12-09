@@ -25,7 +25,11 @@ export function RedirectIfAuthenticated({
     }
   }, [status, router]);
 
-  if (status === "unauthenticated") {
+  // Render the guest form when there is no session, and also when verification
+  // failed ("error") — a visitor on /login should be able to sign in rather
+  // than get stuck on a spinner. "loading"/"verifying" still show the spinner
+  // to avoid flashing the form to someone about to be redirected in.
+  if (status === "unauthenticated" || status === "error") {
     return <>{children}</>;
   }
 
