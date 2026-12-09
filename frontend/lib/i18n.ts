@@ -254,6 +254,24 @@ const german = {
   "Requested by": "Angefordert von",
   "Linked event": "Verknüpfter Termin",
   "No description.": "Keine Beschreibung.",
+  "Sign in": "Anmelden",
+  "Sign in to LabOS": "Bei LabOS anmelden",
+  "Welcome back": "Willkommen zurück",
+  "Operational workspace for university research groups.":
+    "Arbeitsbereich für universitäre Forschungsgruppen.",
+  Email: "E-Mail",
+  Password: "Passwort",
+  "you@university.edu": "sie@universitaet.edu",
+  "Signing in…": "Anmeldung läuft…",
+  "Enter your email and password.":
+    "Bitte E-Mail und Passwort eingeben.",
+  "Invalid email or password.": "E-Mail oder Passwort ist falsch.",
+  "Cannot reach the server. Check your connection.":
+    "Server nicht erreichbar. Bitte Verbindung prüfen.",
+  "Something went wrong. Please try again.":
+    "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
+  "New to LabOS?": "Neu bei LabOS?",
+  "Create an account": "Konto erstellen",
 } as const;
 
 export type TranslationKey = keyof typeof german;
