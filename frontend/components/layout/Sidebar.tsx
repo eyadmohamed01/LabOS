@@ -36,11 +36,17 @@ export function Sidebar({
   const { t, text } = useLocale();
   const { user } = useAuth();
   const currentUser = getPerson(currentUserId);
-  // Prefer the signed-in user's own details once the session has loaded them,
-  // and fall back to the sample identity while `user` is still null (e.g. an
-  // offline restore) or in the first-use preview. This only swaps the display
-  // values; the surrounding first-use/mock structure is untouched.
-  const signedInName = user?.email ?? null;
+  // Once a verified user is loaded, always show that account — never the sample
+  // person (blocker 08). The display name is the email when present, or a
+  // neutral label when the backend returned a null email. The sample identity
+  // is used only before any user has loaded (e.g. offline restore) or in the
+  // first-use preview. This only swaps display values; the surrounding
+  // first-use/mock structure is untouched.
+  const hasVerifiedUser = user !== null;
+  const accountLabel = user?.email ?? t("Your account");
+  const avatarInitial = user?.email
+    ? user.email.charAt(0).toUpperCase()
+    : "·";
   return (
     <aside
       className={`sidebar${open ? " sidebar-open" : ""}`}
@@ -148,9 +154,9 @@ export function Sidebar({
             <span className="avatar tone-violet" aria-label={t("Professor")}>
               P
             </span>
-          ) : signedInName ? (
-            <span className="avatar tone-violet" aria-label={signedInName}>
-              {signedInName.charAt(0).toUpperCase()}
+          ) : hasVerifiedUser ? (
+            <span className="avatar tone-violet" aria-label={accountLabel}>
+              {avatarInitial}
             </span>
           ) : (
             <Avatar personId={currentUserId} />
@@ -159,12 +165,14 @@ export function Sidebar({
             <strong>
               {firstUse
                 ? t("Professor")
-                : (signedInName ?? currentUser?.name)}
+                : hasVerifiedUser
+                  ? accountLabel
+                  : currentUser?.name}
             </strong>
             <span>
               {firstUse
                 ? t("Your workspace")
-                : signedInName
+                : hasVerifiedUser
                   ? t("Signed in")
                   : text(currentUser?.role ?? "")}
             </span>

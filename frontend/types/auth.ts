@@ -3,17 +3,21 @@
 
 export interface AuthUser {
   id: string;
-  email: string;
+  // The backend permits a null email, so mirror that here rather than assuming
+  // a string (blocker 08). The UI shows a neutral label when it is missing.
+  email: string | null;
 }
 
 // The token set returned by POST /api/auth/login and inside a register response
-// when email confirmation is disabled. `expires_at` is a Unix timestamp (seconds).
+// when email confirmation is disabled. `expires_at` is a Unix timestamp
+// (seconds). The backend's AuthSession.expires_at is nullable, so it may be
+// absent; the client guarantees a numeric value at the persistence boundary.
 export interface AuthSession {
   access_token: string;
   refresh_token: string;
   token_type: string;
   expires_in: number;
-  expires_at: number;
+  expires_at: number | null;
   user: AuthUser;
 }
 
@@ -42,7 +46,8 @@ export interface AuthCredentials {
 // bearer token. Shape differs from AuthUser (user_id instead of id).
 export interface SessionInfo {
   user_id: string;
-  email: string;
+  // Nullable to match the backend; the sidebar falls back to a neutral label.
+  email: string | null;
   role: string;
   expires_at: number;
 }

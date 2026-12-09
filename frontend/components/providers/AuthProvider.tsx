@@ -47,8 +47,15 @@ interface AuthContextValue {
   // Return a valid access token. Refreshes first if the token is near expiry,
   // or unconditionally when `force` is set (used after a 401 so a server-side
   // revocation is not papered over by the client clock still looking valid).
-  // Returns null if there is no session or the refresh fails.
-  getAccessToken: (options?: { force?: boolean }) => Promise<string | null>;
+  // Pass `knownVersion` (from peekToken) so a forced refresh is skipped when a
+  // rotation already happened. Returns null if there is no session or the
+  // refresh fails.
+  getAccessToken: (options?: {
+    force?: boolean;
+    knownVersion?: number;
+  }) => Promise<string | null>;
+  // Snapshot the current access token and its version, or null with no session.
+  peekToken: () => { token: string; version: number } | null;
   // Revoke the session on the server (best effort) and clear local tokens.
   signOut: () => Promise<void>;
   // Re-run verification after a recoverable "error" state.
@@ -72,9 +79,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // late refresh/verify never writes credentials or identity back into a newer
   // session. Guards blockers 01 and 04.
   const generationRef = useRef(0);
+  // Bumped on every access-token change within a session. Lets a caller that
+  // holds an old token tell whether a rotation already happened (so a delayed
+  // 401 can reuse the new token instead of forcing another refresh). Guards
+  // blocker 07.
+  const tokenVersionRef = useRef(0);
 
   const setTokens = useCallback((next: StoredTokens | null) => {
     tokensRef.current = next;
+    tokenVersionRef.current += 1;
     if (next) {
       writeTokens(next);
     } else {
@@ -125,12 +138,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setTokens, clearSession],
   );
 
+  // Return the current access token with the version it was issued at, so a
+  // caller can later detect whether a rotation happened since it read this.
+  const peekToken = useCallback((): { token: string; version: number } | null => {
+    const current = tokensRef.current;
+    if (!current) return null;
+    return { token: current.accessToken, version: tokenVersionRef.current };
+  }, []);
+
   const getAccessToken = useCallback(
-    async ({ force = false }: { force?: boolean } = {}): Promise<
+    async ({
+      force = false,
+      knownVersion,
+    }: { force?: boolean; knownVersion?: number } = {}): Promise<
       string | null
     > => {
       const current = tokensRef.current;
       if (!current) return null;
+
+      // If a forced refresh is requested but the token already rotated since
+      // the caller last saw it (knownVersion is older), a rotation has already
+      // happened — reuse the current token instead of spending another refresh.
+      // This lets staggered 401s share one rotation (blocker 07).
+      if (
+        force &&
+        knownVersion !== undefined &&
+        knownVersion < tokenVersionRef.current
+      ) {
+        return current.accessToken;
+      }
 
       const now = Math.floor(Date.now() / 1000);
       const nearExpiry = now >= current.expiresAt - refreshSkewSeconds;
@@ -271,10 +307,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       applySession,
       getAccessToken,
+      peekToken,
       signOut,
       retryVerification,
     }),
-    [status, user, applySession, getAccessToken, signOut, retryVerification],
+    [
+      status,
+      user,
+      applySession,
+      getAccessToken,
+      peekToken,
+      signOut,
+      retryVerification,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

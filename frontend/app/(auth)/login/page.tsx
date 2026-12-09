@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { AuthLayout } from "../../components/auth/AuthLayout";
-import { LoginForm } from "../../components/auth/LoginForm";
-import { RedirectIfAuthenticated } from "../../components/auth/RedirectIfAuthenticated";
+import { AuthLayout } from "../../../components/auth/AuthLayout";
+import { LoginForm } from "../../../components/auth/LoginForm";
+import { RedirectIfAuthenticated } from "../../../components/auth/RedirectIfAuthenticated";
 
 export const metadata: Metadata = {
   title: "Sign in · LabOS",

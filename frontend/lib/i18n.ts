@@ -292,6 +292,7 @@ const german = {
   "Could not verify your session.":
     "Ihre Sitzung konnte nicht überprüft werden.",
   "Try again": "Erneut versuchen",
+  "Your account": "Ihr Konto",
 } as const;
 
 export type TranslationKey = keyof typeof german;

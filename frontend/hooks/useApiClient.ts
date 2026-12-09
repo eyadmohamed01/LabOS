@@ -20,7 +20,7 @@ export class ApiClientError extends Error {
 //
 // Usage: const api = useApiClient(); const res = await api("/api/projects");
 export function useApiClient() {
-  const { getAccessToken, signOut } = useAuth();
+  const { getAccessToken, peekToken, signOut } = useAuth();
 
   return useCallback(
     async (path: string, init: RequestInit = {}): Promise<Response> => {
@@ -42,24 +42,37 @@ export function useApiClient() {
       };
 
       // Fail early when a protected call has no session to authorize it.
-      const token = await getAccessToken();
+      // Remember the version of the token we send, so a delayed 401 can tell
+      // whether the token was already rotated by another request.
+      const snapshot = peekToken();
+      const token = snapshot?.token ?? (await getAccessToken());
       if (!token) {
         throw new ApiClientError("No active session for a protected request.");
       }
+      const sentVersion = snapshot?.version;
       let response = await send(token);
 
-      // A 401 can mean the token expired between the pre-flight check and the
-      // call reaching the server, or that it was revoked server-side while the
-      // client clock still considered it valid. Force a refresh (not just the
-      // expiry-based check) so the retry uses a genuinely new token rather than
-      // replaying the rejected one.
+      // A 401 can mean the token expired or was revoked. Resolve a fresh token
+      // once: if a rotation already happened since we sent ours (another
+      // request refreshed concurrently), getAccessToken reuses that newer token
+      // via knownVersion; otherwise it performs the single shared refresh. So
+      // staggered 401s share one rotation instead of each forcing their own
+      // (blocker 07). The retry runs at most once.
+      //
+      // Note: this retry re-sends the original request. That is safe for
+      // idempotent methods; a caller issuing a non-idempotent write that must
+      // not be duplicated under a rotated token should handle replay/idempotency
+      // explicitly (e.g. an idempotency key) rather than rely on this retry.
       if (response.status === 401) {
-        const fresh = await getAccessToken({ force: true });
+        const fresh = await getAccessToken({
+          force: true,
+          knownVersion: sentVersion,
+        });
         if (fresh) {
           response = await send(fresh);
         }
-        // Still unauthorized after a forced refresh: the session is no longer
-        // valid, so return the user to a guest state.
+        // Still unauthorized after one refreshed attempt: the session is no
+        // longer valid, so return the user to a guest state.
         if (response.status === 401) {
           await signOut();
         }
@@ -67,6 +80,6 @@ export function useApiClient() {
 
       return response;
     },
-    [getAccessToken, signOut],
+    [getAccessToken, peekToken, signOut],
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AuthError, register } from "../../lib/auth";
 import { loginPath, overviewPath } from "../../lib/workspaceRoutes";
@@ -22,6 +22,13 @@ export function RegisterForm() {
   const [submitting, setSubmitting] = useState(false);
   // Set once the account is created but email confirmation is still pending.
   const [confirmEmail, setConfirmEmail] = useState<string | null>(null);
+  // Focused when the confirmation view appears so keyboard and screen-reader
+  // users land on the result instead of focus falling back to BODY (blocker 09).
+  const confirmHeadingRef = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    if (confirmEmail) confirmHeadingRef.current?.focus();
+  }, [confirmEmail]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -69,10 +76,12 @@ export function RegisterForm() {
   // still needs to be confirmed before the first sign in.
   if (confirmEmail) {
     return (
-      <div className="auth-form">
+      <div className="auth-form" role="status" aria-live="polite">
         <div className="auth-form-header">
           <p className="eyebrow">{t("Get started")}</p>
-          <h1>{t("Check your inbox")}</h1>
+          <h1 ref={confirmHeadingRef} tabIndex={-1}>
+            {t("Check your inbox")}
+          </h1>
         </div>
         <p className="auth-note">
           {t(

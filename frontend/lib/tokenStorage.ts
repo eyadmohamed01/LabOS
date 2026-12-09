@@ -82,11 +82,26 @@ export function subscribeToTokenChanges(
   return () => window.removeEventListener("storage", handler);
 }
 
-// Convert the API session payload into the slimmer bundle we persist.
+// Convert the API session payload into the slimmer bundle we persist,
+// guaranteeing a numeric expiry at this boundary (blocker 08). The backend's
+// expires_at is nullable: when it is missing, derive the absolute expiry from
+// expires_in; if that is also unusable, expire immediately so the next call
+// refreshes rather than trusting an unknown lifetime.
 export function tokensFromSession(session: AuthSession): StoredTokens {
+  let expiresAt: number;
+  if (typeof session.expires_at === "number" && Number.isFinite(session.expires_at)) {
+    expiresAt = session.expires_at;
+  } else if (
+    typeof session.expires_in === "number" &&
+    Number.isFinite(session.expires_in)
+  ) {
+    expiresAt = Math.floor(Date.now() / 1000) + session.expires_in;
+  } else {
+    expiresAt = Math.floor(Date.now() / 1000);
+  }
   return {
     accessToken: session.access_token,
     refreshToken: session.refresh_token,
-    expiresAt: session.expires_at,
+    expiresAt,
   };
 }
