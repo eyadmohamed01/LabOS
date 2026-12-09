@@ -3547,6 +3547,11 @@ h1:focus {
   font-size: 12px;
   color: var(--muted);
 }
+.auth-note {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--muted);
+}
 .auth-link {
   color: var(--violet-ink);
   font-weight: 500;

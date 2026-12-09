@@ -272,6 +272,19 @@ const german = {
     "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
   "New to LabOS?": "Neu bei LabOS?",
   "Create an account": "Konto erstellen",
+  "Create your LabOS account": "LabOS-Konto erstellen",
+  "Get started": "Erste Schritte",
+  "At least 6 characters": "Mindestens 6 Zeichen",
+  "Password must be at least 6 characters.":
+    "Das Passwort muss mindestens 6 Zeichen lang sein.",
+  "Creating account…": "Konto wird erstellt…",
+  "Check your inbox": "Prüfen Sie Ihr Postfach",
+  "We sent a confirmation link to {email}. Confirm your address, then sign in.":
+    "Wir haben einen Bestätigungslink an {email} gesendet. Bestätigen Sie Ihre Adresse und melden Sie sich dann an.",
+  "Go to sign in": "Zur Anmeldung",
+  "This email is already registered.":
+    "Diese E-Mail ist bereits registriert.",
+  "Already have an account?": "Schon ein Konto?",
 } as const;
 
 export type TranslationKey = keyof typeof german;
