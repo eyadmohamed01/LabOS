@@ -37,3 +37,12 @@ export interface AuthCredentials {
   email: string;
   password: string;
 }
+
+// The response of GET /api/auth/session: the backend's view of the current
+// bearer token. Shape differs from AuthUser (user_id instead of id).
+export interface SessionInfo {
+  user_id: string;
+  email: string;
+  role: string;
+  expires_at: number;
+}

@@ -3552,6 +3552,41 @@ h1:focus {
   line-height: 1.7;
   color: var(--muted);
 }
+
+/* Sign-out control in the sidebar profile row. */
+.sidebar-signout {
+  margin-left: auto;
+  width: 30px;
+  height: 30px;
+  color: #9b95a6;
+}
+.sidebar-signout:hover {
+  background: #ffffff0c;
+  color: #e3e1e8;
+}
+
+/* Quiet placeholder while the guard reads the stored session. */
+.auth-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: var(--background);
+}
+.auth-loading-spinner {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--border);
+  border-top-color: var(--violet);
+  border-radius: 50%;
+  animation: auth-spin 640ms linear infinite;
+}
+@keyframes auth-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 .auth-link {
   color: var(--violet-ink);
   font-weight: 500;

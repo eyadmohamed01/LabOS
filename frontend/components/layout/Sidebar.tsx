@@ -7,6 +7,7 @@ import { getPerson } from "../../lib/dashboard";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/Primitives";
 import { useLocale } from "../providers/LocaleProvider";
+import { SignOutButton } from "../auth/SignOutButton";
 
 export function Sidebar({
   open,
@@ -149,6 +150,7 @@ export function Sidebar({
               {firstUse ? t("Your workspace") : text(currentUser?.role ?? "")}
             </span>
           </div>
+          <SignOutButton />
         </div>
       </div>
     </aside>

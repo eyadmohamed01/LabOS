@@ -285,6 +285,9 @@ const german = {
   "This email is already registered.":
     "Diese E-Mail ist bereits registriert.",
   "Already have an account?": "Schon ein Konto?",
+  "Loading…": "Wird geladen…",
+  "Sign out": "Abmelden",
+  "Signing out…": "Abmeldung läuft…",
 } as const;
 
 export type TranslationKey = keyof typeof german;
