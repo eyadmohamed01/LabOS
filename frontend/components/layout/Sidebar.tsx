@@ -7,6 +7,7 @@ import { getPerson } from "../../lib/dashboard";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/Primitives";
 import { useLocale } from "../providers/LocaleProvider";
+import { useAuth } from "../providers/AuthProvider";
 import { SignOutButton } from "../auth/SignOutButton";
 
 export function Sidebar({
@@ -33,7 +34,13 @@ export function Sidebar({
   firstUse?: boolean;
 }) {
   const { t, text } = useLocale();
+  const { user } = useAuth();
   const currentUser = getPerson(currentUserId);
+  // Prefer the signed-in user's own details once the session has loaded them,
+  // and fall back to the sample identity while `user` is still null (e.g. an
+  // offline restore) or in the first-use preview. This only swaps the display
+  // values; the surrounding first-use/mock structure is untouched.
+  const signedInName = user?.email ?? null;
   return (
     <aside
       className={`sidebar${open ? " sidebar-open" : ""}`}
@@ -141,13 +148,25 @@ export function Sidebar({
             <span className="avatar tone-violet" aria-label={t("Professor")}>
               P
             </span>
+          ) : signedInName ? (
+            <span className="avatar tone-violet" aria-label={signedInName}>
+              {signedInName.charAt(0).toUpperCase()}
+            </span>
           ) : (
             <Avatar personId={currentUserId} />
           )}
           <div>
-            <strong>{firstUse ? t("Professor") : currentUser?.name}</strong>
+            <strong>
+              {firstUse
+                ? t("Professor")
+                : (signedInName ?? currentUser?.name)}
+            </strong>
             <span>
-              {firstUse ? t("Your workspace") : text(currentUser?.role ?? "")}
+              {firstUse
+                ? t("Your workspace")
+                : signedInName
+                  ? t("Signed in")
+                  : text(currentUser?.role ?? "")}
             </span>
           </div>
           <SignOutButton />

@@ -123,8 +123,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   // Restore any persisted session once, on the client, after hydration. If
-  // tokens exist, confirm them with the backend and load the real user, so the
-  // app does not rely on the login response surviving navigation.
+  // tokens exist, confirm them with the backend and load the real user before
+  // reporting "authenticated", so a stored-but-revoked token does not flash the
+  // app before bouncing to login, and so the app never relies on the login
+  // response surviving navigation.
   useEffect(() => {
     const stored = readTokens();
     tokensRef.current = stored;
@@ -132,23 +134,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setStatus("unauthenticated");
       return;
     }
-    setStatus("authenticated");
 
     let active = true;
-    (async () => {
+    // One transient-failure retry so an offline restore does not strand the
+    // session in "authenticated" with a null user and no way to recover.
+    const confirm = async (retriesLeft: number): Promise<void> => {
       const token = await getAccessToken();
-      if (!active || !token) return;
+      if (!active) return;
+      if (!token) {
+        // getAccessToken already cleared the session on a failed refresh.
+        return;
+      }
       try {
         const info = await getSession(token);
-        if (active) setUser({ id: info.user_id, email: info.email });
+        if (!active) return;
+        setUser({ id: info.user_id, email: info.email });
+        setStatus("authenticated");
       } catch (caught) {
-        // A 401 means the token is no longer valid: drop to a guest state.
-        // Other errors (offline) keep the session; the user loads on retry.
-        if (active && caught instanceof AuthError && caught.status === 401) {
+        if (!active) return;
+        if (caught instanceof AuthError && caught.status === 401) {
+          // Token is no longer valid: drop to a guest state.
           clearSession();
+          return;
+        }
+        // Transient failure (offline, 5xx): retry once after a short delay,
+        // then give up and let the user proceed on the stored token — the
+        // backend still enforces the bearer token on its own routes.
+        if (retriesLeft > 0) {
+          setTimeout(() => {
+            if (active) void confirm(retriesLeft - 1);
+          }, 2000);
+        } else {
+          setStatus("authenticated");
         }
       }
-    })();
+    };
+    void confirm(1);
+
     return () => {
       active = false;
     };

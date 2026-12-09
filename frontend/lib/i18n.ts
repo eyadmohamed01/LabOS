@@ -288,6 +288,7 @@ const german = {
   "Loading…": "Wird geladen…",
   "Sign out": "Abmelden",
   "Signing out…": "Abmeldung läuft…",
+  "Signed in": "Angemeldet",
 } as const;
 
 export type TranslationKey = keyof typeof german;
