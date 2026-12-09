@@ -11,7 +11,12 @@ import {
   type ReactNode,
 } from "react";
 import type { AuthSession, AuthUser, StoredTokens } from "../../types/auth";
-import { AuthError, logout as logoutApi, refresh } from "../../lib/auth";
+import {
+  AuthError,
+  getSession,
+  logout as logoutApi,
+  refresh,
+} from "../../lib/auth";
 import {
   clearTokens,
   readTokens,
@@ -30,9 +35,11 @@ interface AuthContextValue {
   user: AuthUser | null;
   // Persist a session from login (or a confirmation-free registration).
   applySession: (session: AuthSession) => void;
-  // Return a valid access token, refreshing first if it is near expiry.
+  // Return a valid access token. Refreshes first if the token is near expiry,
+  // or unconditionally when `force` is set (used after a 401 so a server-side
+  // revocation is not papered over by the client clock still looking valid).
   // Returns null if there is no session or the refresh fails.
-  getAccessToken: () => Promise<string | null>;
+  getAccessToken: (options?: { force?: boolean }) => Promise<string | null>;
   // Revoke the session on the server (best effort) and clear local tokens.
   signOut: () => Promise<void>;
 }
@@ -58,12 +65,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Restore any persisted session once, on the client, after hydration.
-  useEffect(() => {
-    const stored = readTokens();
-    tokensRef.current = stored;
-    setStatus(stored ? "authenticated" : "unauthenticated");
-  }, []);
+  const clearSession = useCallback(() => {
+    setTokens(null);
+    setUser(null);
+    setStatus("unauthenticated");
+  }, [setTokens]);
+
+  // Spend the stored refresh token for a new session. Shared via a ref so a
+  // burst of callers only triggers one network refresh (the token is single
+  // use). Returns the new access token, or null if the session is gone.
+  const runRefresh = useCallback(
+    (refreshToken: string): Promise<string | null> => {
+      if (!refreshPromiseRef.current) {
+        refreshPromiseRef.current = (async () => {
+          try {
+            const session = await refresh(refreshToken);
+            setTokens(tokensFromSession(session));
+            setUser(session.user);
+            return session.access_token;
+          } catch {
+            clearSession();
+            return null;
+          } finally {
+            refreshPromiseRef.current = null;
+          }
+        })();
+      }
+      return refreshPromiseRef.current;
+    },
+    [setTokens, clearSession],
+  );
+
+  const getAccessToken = useCallback(
+    async ({ force = false }: { force?: boolean } = {}): Promise<
+      string | null
+    > => {
+      const current = tokensRef.current;
+      if (!current) return null;
+
+      const now = Math.floor(Date.now() / 1000);
+      const nearExpiry = now >= current.expiresAt - refreshSkewSeconds;
+      if (!force && !nearExpiry) {
+        return current.accessToken;
+      }
+      return runRefresh(current.refreshToken);
+    },
+    [runRefresh],
+  );
 
   const applySession = useCallback(
     (session: AuthSession) => {
@@ -74,41 +122,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [setTokens],
   );
 
-  const clearSession = useCallback(() => {
-    setTokens(null);
-    setUser(null);
-    setStatus("unauthenticated");
-  }, [setTokens]);
-
-  const getAccessToken = useCallback(async (): Promise<string | null> => {
-    const current = tokensRef.current;
-    if (!current) return null;
-
-    const now = Math.floor(Date.now() / 1000);
-    if (now < current.expiresAt - refreshSkewSeconds) {
-      return current.accessToken;
+  // Restore any persisted session once, on the client, after hydration. If
+  // tokens exist, confirm them with the backend and load the real user, so the
+  // app does not rely on the login response surviving navigation.
+  useEffect(() => {
+    const stored = readTokens();
+    tokensRef.current = stored;
+    if (!stored) {
+      setStatus("unauthenticated");
+      return;
     }
+    setStatus("authenticated");
 
-    // Token is at or near expiry: refresh. Share one in-flight refresh so the
-    // single-use refresh token is only spent once.
-    if (!refreshPromiseRef.current) {
-      refreshPromiseRef.current = (async () => {
-        try {
-          const session = await refresh(current.refreshToken);
-          setTokens(tokensFromSession(session));
-          setUser(session.user);
-          return session.access_token;
-        } catch {
-          // Refresh failed: the session is gone. Drop to a guest state.
+    let active = true;
+    (async () => {
+      const token = await getAccessToken();
+      if (!active || !token) return;
+      try {
+        const info = await getSession(token);
+        if (active) setUser({ id: info.user_id, email: info.email });
+      } catch (caught) {
+        // A 401 means the token is no longer valid: drop to a guest state.
+        // Other errors (offline) keep the session; the user loads on retry.
+        if (active && caught instanceof AuthError && caught.status === 401) {
           clearSession();
-          return null;
-        } finally {
-          refreshPromiseRef.current = null;
         }
-      })();
-    }
-    return refreshPromiseRef.current;
-  }, [setTokens, clearSession]);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [getAccessToken, clearSession]);
 
   const signOut = useCallback(async () => {
     const current = tokensRef.current;
@@ -129,7 +173,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           /* Session already gone; tokens are already cleared. */
         }
       }
-      /* Any other failure: tokens are already cleared locally. */
+      // Any other failure (e.g. offline) leaves the refresh token valid on the
+      // server until it expires on its own. The local tokens are already
+      // cleared, so this device is signed out regardless.
     }
   }, [clearSession]);
 

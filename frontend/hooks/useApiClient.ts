@@ -28,14 +28,17 @@ export function useApiClient() {
       let token = await getAccessToken();
       let response = await send(token);
 
-      // The access token can expire between the pre-flight check and the call
-      // reaching the server. On a 401, refresh once and retry.
+      // A 401 can mean the token expired between the pre-flight check and the
+      // call reaching the server, or that it was revoked server-side while the
+      // client clock still considered it valid. Force a refresh (not just the
+      // expiry-based check) so the retry uses a genuinely new token rather than
+      // replaying the rejected one.
       if (response.status === 401) {
-        token = await getAccessToken();
+        token = await getAccessToken({ force: true });
         if (token) {
           response = await send(token);
         }
-        // Still unauthorized after a fresh token: the session is no longer
+        // Still unauthorized after a forced refresh: the session is no longer
         // valid, so return the user to a guest state.
         if (response.status === 401) {
           await signOut();

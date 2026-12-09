@@ -3587,6 +3587,12 @@ h1:focus {
     transform: rotate(360deg);
   }
 }
+/* Respect a user's reduced-motion preference for the loading spinner. */
+@media (prefers-reduced-motion: reduce) {
+  .auth-loading-spinner {
+    animation-duration: 1800ms;
+  }
+}
 .auth-link {
   color: var(--violet-ink);
   font-weight: 500;

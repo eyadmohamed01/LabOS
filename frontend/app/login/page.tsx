@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { AuthLayout } from "../../components/auth/AuthLayout";
 import { LoginForm } from "../../components/auth/LoginForm";
-import { AuthProvider } from "../../components/providers/AuthProvider";
-import { LocaleProvider } from "../../components/providers/LocaleProvider";
+import { RedirectIfAuthenticated } from "../../components/auth/RedirectIfAuthenticated";
 
 export const metadata: Metadata = {
   title: "Sign in · LabOS",
@@ -10,13 +9,12 @@ export const metadata: Metadata = {
 };
 
 export default function LoginPage() {
+  // LocaleProvider and AuthProvider are supplied by the root layout.
   return (
-    <LocaleProvider>
-      <AuthProvider>
-        <AuthLayout>
-          <LoginForm />
-        </AuthLayout>
-      </AuthProvider>
-    </LocaleProvider>
+    <RedirectIfAuthenticated>
+      <AuthLayout>
+        <LoginForm />
+      </AuthLayout>
+    </RedirectIfAuthenticated>
   );
 }

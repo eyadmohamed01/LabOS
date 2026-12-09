@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import { AuthLayout } from "../../components/auth/AuthLayout";
 import { RegisterForm } from "../../components/auth/RegisterForm";
-import { AuthProvider } from "../../components/providers/AuthProvider";
-import { LocaleProvider } from "../../components/providers/LocaleProvider";
+import { RedirectIfAuthenticated } from "../../components/auth/RedirectIfAuthenticated";
 
 export const metadata: Metadata = {
   title: "Create account · LabOS",
@@ -10,13 +9,12 @@ export const metadata: Metadata = {
 };
 
 export default function RegisterPage() {
+  // LocaleProvider and AuthProvider are supplied by the root layout.
   return (
-    <LocaleProvider>
-      <AuthProvider>
-        <AuthLayout>
-          <RegisterForm />
-        </AuthLayout>
-      </AuthProvider>
-    </LocaleProvider>
+    <RedirectIfAuthenticated>
+      <AuthLayout>
+        <RegisterForm />
+      </AuthLayout>
+    </RedirectIfAuthenticated>
   );
 }

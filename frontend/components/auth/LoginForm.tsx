@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AuthError, login } from "../../lib/auth";
 import { overviewPath, registerPath } from "../../lib/workspaceRoutes";
@@ -13,6 +13,8 @@ export function LoginForm() {
   const { t } = useLocale();
   const router = useRouter();
   const { applySession } = useAuth();
+  // Unique, stable field ids so this form never collides with another form's.
+  const fieldId = useId();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -63,7 +65,7 @@ export function LoginForm() {
       )}
 
       <AuthField
-        id="auth-email"
+        id={`${fieldId}-email`}
         label={t("Email")}
         type="email"
         name="email"
@@ -77,7 +79,7 @@ export function LoginForm() {
       />
 
       <AuthField
-        id="auth-password"
+        id={`${fieldId}-password`}
         label={t("Password")}
         type="password"
         name="password"
