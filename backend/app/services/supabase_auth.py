@@ -39,7 +39,6 @@ _PROVIDER_CODES = {
 _GENERIC_REJECTION = {
     _LOGIN: errors.INVALID_CREDENTIALS,
     _REFRESH: errors.INVALID_REFRESH_TOKEN,
-    _LOGOUT: errors.INVALID_ACCESS_TOKEN,
 }
 
 
@@ -89,6 +88,11 @@ def logout(access_token: str) -> None:
         params={"scope": "local"},
         access_token=access_token,
     )
+    # The access token already passed local verification. If Supabase no
+    # longer knows its session (revoked in another tab, or already logged
+    # out), the goal of logout is met, so treat it as success.
+    if response.status_code in (401, 403, 404):
+        return
     if response.status_code >= 400:
         raise _error_from(_LOGOUT, response)
 

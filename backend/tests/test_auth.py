@@ -494,13 +494,30 @@ def test_jwks_outage_is_auth_unavailable(monkeypatch) -> None:
     assert "www-authenticate" not in response.headers
 
 
-def test_logout_rejected_by_provider_is_invalid_access_token(monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("status", "provider"),
+    [
+        (401, {"code": 401, "error_code": "bad_jwt", "msg": "invalid JWT"}),
+        (403, {"code": 403, "error_code": "session_not_found", "msg": "Session from session_id claim in JWT does not exist"}),
+        (404, {"code": 404, "error_code": "user_not_found", "msg": "User not found"}),
+    ],
+)
+def test_logout_of_an_already_ended_session_succeeds(monkeypatch, status, provider) -> None:
     _configure(monkeypatch)
-    _transport(monkeypatch, lambda _request: httpx.Response(401, json={"code": 401, "error_code": "bad_jwt", "msg": "invalid JWT"}))
+    _transport(monkeypatch, lambda _request: httpx.Response(status, json=provider))
     _accept_token(monkeypatch, user_id="user-1", email="ada@lab.test")
     response = client.post("/api/auth/logout", headers={"Authorization": "Bearer signed-token"})
-    assert response.status_code == 401
-    assert response.json()["code"] == "invalid_access_token"
+    assert response.status_code == 204
+    assert response.content == b""
+
+
+def test_logout_upstream_failure_is_auth_unavailable(monkeypatch) -> None:
+    _configure(monkeypatch)
+    _transport(monkeypatch, lambda _request: httpx.Response(500, json={"msg": "boom"}))
+    _accept_token(monkeypatch, user_id="user-1", email="ada@lab.test")
+    response = client.post("/api/auth/logout", headers={"Authorization": "Bearer signed-token"})
+    assert response.status_code == 502
+    assert response.json()["code"] == "auth_unavailable"
 
 
 # --- 03: every issued session has a numeric expires_at -------------------

@@ -152,6 +152,8 @@ The access token can still pass the signature check until `expires_at`. A refres
 
 If the access token is already expired, refresh once and then log out. A refresh that fails means the session is already gone.
 
+Logout is idempotent. When the access token is still valid but Supabase no longer has its session, for example after a logout in another tab, the route still returns `204`.
+
 ## Protect an endpoint
 
 Add `get_current_user` to the route. Register the router in `backend/app/api/router.py` the same way as the health route.
