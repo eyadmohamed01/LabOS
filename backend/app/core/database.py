@@ -1,9 +1,9 @@
-"""Database engine factory.
+"""Create a PostgreSQL session only when a route requires persistence."""
 
-The starter does not open a connection on startup. Call these helpers when a
-feature needs PostgreSQL. `DATABASE_URL` is optional until then.
-"""
+from collections.abc import Iterator
+from functools import lru_cache
 
+from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -18,4 +18,16 @@ def create_db_engine() -> Engine:
 
 
 def create_session_factory(engine: Engine) -> sessionmaker[Session]:
-    return sessionmaker(bind=engine, autoflush=False, autocommit=False)
+    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+@lru_cache(maxsize=1)
+def _session_factory() -> sessionmaker[Session]:
+    return create_session_factory(create_db_engine())
+
+
+def get_db() -> Iterator[Session]:
+    if not settings.database_url:
+        raise HTTPException(503, "Workspace data is unavailable")
+    with _session_factory()() as session:
+        yield session

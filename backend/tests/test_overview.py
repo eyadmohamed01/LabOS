@@ -239,7 +239,8 @@ def test_task_reader_rejects_due_time_without_date() -> None:
         )
 
 
-def test_overview_route_is_not_registered() -> None:
+def test_overview_route_requires_authentication() -> None:
     with TestClient(app) as client:
-        assert client.get("/api/workspaces/demo-imaging/overview").status_code == 404
-        assert "/api/workspaces/{workspaceId}/overview" not in client.get("/openapi.json").json()["paths"]
+        path = "/api/workspaces/00000000-0000-0000-0000-000000000001/overview"
+        assert client.get(path).status_code == 401
+        assert "/api/workspaces/{workspace_id}/overview" in client.get("/openapi.json").json()["paths"]
