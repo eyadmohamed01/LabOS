@@ -3,6 +3,7 @@
 import type { RefObject } from "react";
 import { useLocale } from "../providers/LocaleProvider";
 import { Icon } from "../ui/Icon";
+import { TextSizeControl } from "./TextSizeControl";
 import { ThemeToggle } from "./ThemeToggle";
 
 export function TopBar({
@@ -83,6 +84,7 @@ export function TopBar({
             <option value="de">DE</option>
           </select>
         </label>
+        <TextSizeControl />
         <ThemeToggle />
         <button
           className="icon-button notification-button"
