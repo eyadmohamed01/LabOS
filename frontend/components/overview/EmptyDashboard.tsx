@@ -1,5 +1,10 @@
-import type { AttentionItem, ItemDetail } from "../../types/dashboard";
+import type {
+  AttentionItem,
+  ItemDetail,
+  TimelineItem,
+} from "../../types/dashboard";
 import type { TranslationKey } from "../../lib/i18n";
+import type { Task } from "../../types/tasks";
 import { AttentionPanel } from "./AttentionPanel";
 import { TimelinePanel } from "./TimelinePanel";
 import { WorkMetrics } from "./WorkMetrics";
@@ -74,26 +79,37 @@ function FirstUsePanel({
 
 export function EmptyDashboard({
   items,
+  tasks,
   completedIds,
   referenceDate,
+  events = [],
+  conflicts,
+  me,
   onAddTask,
   onToggle,
+  onOpenTask,
   onDetail,
 }: {
   items: AttentionItem[];
+  tasks: Task[];
   completedIds: ReadonlySet<string>;
   referenceDate: string;
+  /** Events added in the empty workspace. */
+  events?: TimelineItem[];
+  /** Ids of events that overlap another meeting (derived once by the Dashboard). */
+  conflicts: ReadonlySet<string>;
+  me: string;
   onAddTask: () => void;
   onToggle: (id: string) => void;
+  onOpenTask: (task: Task) => void;
   onDetail: (detail: ItemDetail) => void;
 }) {
   const { t } = useLocale();
   return (
     <div className="first-use-dashboard">
       <WorkMetrics
-        items={items}
-        completedIds={completedIds}
-        schedule={[]}
+        tasks={tasks}
+        schedule={events}
         referenceDate={referenceDate}
       />
       <div className="dashboard-zones">
@@ -115,8 +131,12 @@ export function EmptyDashboard({
           }
         />
         <TimelinePanel
-          items={[]}
+          items={events}
+          conflicts={conflicts}
+          tasks={tasks}
+          me={me}
           onDetail={onDetail}
+          onOpenTask={onOpenTask}
           emptyContent={
             <FirstUsePanel
               id="timeline-heading"

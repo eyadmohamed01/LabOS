@@ -75,8 +75,11 @@ function WorkspaceFrame({
     activeProjects,
     workspacePeople,
     unresolvedCount,
+    alertCount,
     detail,
+    form,
     closeDetail,
+    closeForm,
     openProject,
     capture,
     dismissNotice,
@@ -111,6 +114,7 @@ function WorkspaceFrame({
   function changePreview(next: DashboardPreview) {
     setOverlay(null);
     closeDetail();
+    closeForm();
     dismissNotice();
     const url = new URL(window.location.href);
     if (next === "empty") url.searchParams.set("dashboard", "empty");
@@ -183,7 +187,14 @@ function WorkspaceFrame({
         (target.matches("input, textarea, select") || target.isContentEditable)
       )
         return;
-      if (event.ctrlKey || event.metaKey || event.altKey || overlay || detail)
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        overlay ||
+        detail ||
+        form
+      )
         return;
       if (event.key === "/") {
         event.preventDefault();
@@ -196,7 +207,7 @@ function WorkspaceFrame({
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [overlay, detail, navigationOpen, captureOpen, closeNavigation, closeCapture, focusCapture]);
+  }, [overlay, detail, form, navigationOpen, captureOpen, closeNavigation, closeCapture, focusCapture]);
 
   return (
     <div className="app-shell">
@@ -224,7 +235,7 @@ function WorkspaceFrame({
           open={navigationOpen}
           attentionCount={unresolvedCount}
           projects={activeProjects}
-          memberCount={workspacePeople.length}
+          memberCount={firstUse ? 0 : workspacePeople.length}
           firstUse={firstUse}
           onProject={(id) => {
             setOverlay(null);
@@ -241,7 +252,7 @@ function WorkspaceFrame({
           pageTitle={pageTitle}
           menuRef={menuRef}
           navigationOpen={navigationOpen}
-          hasNotifications={unresolvedCount > 0}
+          hasNotifications={alertCount > 0}
           onOpenNavigation={() => setOverlay("navigation")}
           onOpenSearch={() => setOverlay("search")}
           onOpenNotifications={() => setOverlay("notifications")}

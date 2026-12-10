@@ -1,10 +1,13 @@
 "use client";
 
 import { attentionDetail } from "../../lib/dashboard";
+import { workspaceDate } from "../../lib/dashboardData";
 import type { ItemDetail } from "../../types/dashboard";
 import { useLocale } from "../providers/LocaleProvider";
 import { useWorkspace } from "../providers/WorkspaceProvider";
+import { EventDialog } from "../calendar/EventDialog";
 import { SearchDialog } from "../search/SearchDialog";
+import { TaskDialog } from "../tasks/TaskDialog";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { ProjectLabel } from "../ui/Primitives";
@@ -18,15 +21,28 @@ export function WorkspaceOverlays({
 }) {
   const { locale, t, text } = useLocale();
   const {
-    items,
+    attention,
     completedIds,
     activeProjects,
-    schedule,
+    workspacePeople,
+    events,
     tasks,
-    unresolvedCount,
+    sessionUserId,
+    calendarWarnings,
+    alerts,
+    alertCount,
+    alertLabel,
     detail,
     openDetail,
     closeDetail,
+    openTask,
+    form,
+    openTaskForm,
+    openEventForm,
+    closeForm,
+    saveTask,
+    saveEvent,
+    deleteEvent,
     toggleItem,
     isDone,
     notice,
@@ -43,10 +59,10 @@ export function WorkspaceOverlays({
     <>
       {panel === "search" && (
         <SearchDialog
-          items={items}
+          items={attention}
           completedIds={completedIds}
           projects={activeProjects}
-          timelineItems={schedule}
+          timelineItems={events}
           tasks={tasks}
           onClose={onClosePanel}
           onSelect={selectDetail}
@@ -55,24 +71,46 @@ export function WorkspaceOverlays({
       {panel === "notifications" && (
         <Dialog title={t("Attention")} onClose={onClosePanel}>
           <div className="notification-list">
-            {items
-              .filter((item) => !completedIds.has(item.id))
-              .map((item) => (
-                <button
-                  className="search-result"
-                  key={item.id}
-                  onClick={() => selectDetail(attentionDetail(item, locale))}
-                >
-                  <span>
-                    <small className={`status-${item.kind}`}>
-                      {text(item.label)}
-                    </small>
-                    <strong>{item.title}</strong>
-                  </span>
-                  <Icon name="chevron" size={16} />
-                </button>
-              ))}
-            {unresolvedCount === 0 && (
+            {calendarWarnings.map((item) => (
+              <button
+                className="search-result"
+                key={item.id}
+                onClick={() => selectDetail(attentionDetail(item, locale))}
+              >
+                <span>
+                  <small className="status-calendar">{text(item.label)}</small>
+                  <strong>{item.title}</strong>
+                </span>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+            {alerts.map((alert) => (
+              <button
+                className="search-result"
+                key={alert.task.id}
+                onClick={() => {
+                  onClosePanel();
+                  openTask(alert.task);
+                }}
+              >
+                <span>
+                  <small
+                    className={
+                      alert.reason === "overdue"
+                        ? "status-overdue"
+                        : alert.reason === "follow-up"
+                          ? "status-follow-up"
+                          : "status-capture"
+                    }
+                  >
+                    {alertLabel(alert)}
+                  </small>
+                  <strong>{alert.task.title}</strong>
+                </span>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+            {alertCount === 0 && (
               <p className="detail-description">
                 {t("No open attention items.")}
               </p>
@@ -100,11 +138,40 @@ export function WorkspaceOverlays({
               </div>
             ))}
           </dl>
+          {detail.eventId && (
+            <div className="dialog-actions">
+              <span />
+              <button
+                className="button"
+                onClick={() => {
+                  const event = events.find((item) => item.id === detail.eventId);
+                  closeDetail();
+                  if (event) openEventForm(event);
+                }}
+              >
+                {t("Edit")}
+              </button>
+            </div>
+          )}
           {detail.attentionId && (
             <div className="dialog-actions">
               <span>
                 {t(isDone(detail.attentionId) ? "Resolved" : "Open")}
               </span>
+              {tasks.some((task) => task.id === detail.attentionId) && (
+                <button
+                  className="button"
+                  onClick={() => {
+                    const task = tasks.find(
+                      (item) => item.id === detail.attentionId,
+                    );
+                    closeDetail();
+                    if (task) openTaskForm(task);
+                  }}
+                >
+                  {t("Edit")}
+                </button>
+              )}
               <button
                 className="button button-primary"
                 onClick={() => {
@@ -122,6 +189,34 @@ export function WorkspaceOverlays({
             </div>
           )}
         </Dialog>
+      )}
+      {form?.kind === "task" && (
+        <TaskDialog
+          task={form.task}
+          people={workspacePeople}
+          projects={activeProjects}
+          events={events}
+          milestones={tasks.filter(
+            (task) => task.milestone && task.id !== form.task?.id,
+          )}
+          me={sessionUserId}
+          today={workspaceDate}
+          defaultDueDate={form.dueDate}
+          onSave={saveTask}
+          onClose={closeForm}
+        />
+      )}
+      {form?.kind === "event" && (
+        <EventDialog
+          event={form.event}
+          defaultDate={form.date}
+          me={sessionUserId}
+          people={workspacePeople}
+          projects={activeProjects}
+          onSave={saveEvent}
+          onDelete={deleteEvent}
+          onClose={closeForm}
+        />
       )}
       <div className="toast-region" aria-live="polite" aria-atomic="true">
         {notice && (

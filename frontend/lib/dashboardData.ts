@@ -7,9 +7,22 @@ import type {
 
 // Keep the example workspace consistent across environments until an API adapter replaces it.
 export const workspaceDate = "2026-11-18";
+// Sample wall-clock time (Europe/Berlin) so timed deadlines can be overdue on the reference day.
+// With real data, replace both constants with berlinClock() from lib/tasks.ts.
+export const workspaceTime = "12:00";
 export const workspaceName = "LabOS workspace";
 export const workspaceShortName = "Research group";
 export const currentUserId = "elena";
+
+// The single member of a fresh workspace: the signed-in professor. Gives the empty preview a real,
+// consistent user id for task ownership, filters, calendar and alerts (never a blank owner).
+export const emptyWorkspaceUser: Person = {
+  id: "professor",
+  name: "Professor",
+  initials: "P",
+  role: "Your workspace",
+  tone: "violet",
+};
 
 export const people: Person[] = [
   {
@@ -129,7 +142,10 @@ export const attentionItems: AttentionItem[] = [
       "The department administrator is reviewing the equipment request. Follow up on approval for the recording kits before the next round of fieldwork.",
     projectId: "fieldnotes",
     assigneeId: "james",
-    dueDate: "2026-11-18",
+    dueDate: "2026-11-16",
+    // The deadline passed and nobody has replied since 13 Nov: past the 2-day threshold, so a follow-up is due.
+    waitingSince: "2026-11-13",
+    followUpAfterDays: 2,
   },
   {
     id: "dataset",
@@ -140,8 +156,11 @@ export const attentionItems: AttentionItem[] = [
     description:
       "Confirm that Leo can access the anonymized dataset and that the data dictionary includes the updated variable definitions.",
     projectId: "openlab",
-    assigneeId: "elena",
-    dueDate: "2026-11-18",
+    // Leo owes the confirmation and Elena is waiting for it, so this is a derived "waiting for others" follow-up.
+    assigneeId: "leo",
+    dueDate: "2026-11-17",
+    waitingSince: "2026-11-13",
+    followUpAfterDays: 2,
   },
   {
     id: "conflict",
@@ -203,7 +222,7 @@ export const timelineItems: TimelineItem[] = [
     endTime: "15:00",
     location: "Lecture Hall B",
     description:
-      "A department conversation on responsible AI in research practice. This event overlaps with the Atlas partner call.",
+      "A department conversation on responsible AI in research practice.",
     attendeeIds: ["elena", "james"],
   },
   {
@@ -216,7 +235,7 @@ export const timelineItems: TimelineItem[] = [
     location: "Online",
     projectId: "atlas",
     description:
-      "Align on the second study and review partner recruitment. This call overlaps with the department seminar.",
+      "Align on the second study and review partner recruitment.",
     attendeeIds: ["elena", "leo"],
   },
   {

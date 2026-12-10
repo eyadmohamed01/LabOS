@@ -299,6 +299,92 @@ const german = {
     "Ihre Sitzung konnte nicht überprüft werden.",
   "Try again": "Erneut versuchen",
   "Your account": "Ihr Konto",
+  // Tasks form, calendar
+  "Add a task with an assignee, due date and details.": "Aufgabe mit Zuständigkeit, Frist und Details hinzufügen.",
+  "Add event": "Termin hinzufügen",
+  "Add task": "Aufgabe hinzufügen",
+  "Add your first task and it will show up here.": "Fügen Sie Ihre erste Aufgabe hinzu, dann erscheint sie hier.",
+  "Agenda": "Agenda",
+  "Attendees": "Teilnehmende",
+  "Blocks milestone": "Blockiert Meilenstein",
+  "Calendar navigation": "Kalendernavigation",
+  "Calendar views": "Kalenderansichten",
+  "Cancel": "Abbrechen",
+  "Confirm delete": "Löschen bestätigen",
+  "Created by": "Erstellt von",
+  "Created by {name}": "Erstellt von {name}",
+  "Date": "Datum",
+  "Day": "Tag",
+  "Delete event": "Termin löschen",
+  "Description": "Beschreibung",
+  "Due date": "Fälligkeitsdatum",
+  "Due time": "Fälligkeitszeit",
+  "Edit": "Bearbeiten",
+  "Edit event": "Termin bearbeiten",
+  "Edit task": "Aufgabe bearbeiten",
+  "End time": "Ende",
+  "Follow up after (working days)": "Nachfragen nach (Arbeitstagen)",
+  "Last contact": "Letzter Kontakt",
+  "Location": "Ort",
+  "Meeting": "Besprechung",
+  "Month": "Monat",
+  "More details": "Weitere Details",
+  "Next": "Weiter",
+  "No events or deadlines in this period.": "Keine Termine oder Fristen in diesem Zeitraum.",
+  "No linked event": "Kein verknüpfter Termin",
+  "Nobody (personal task)": "Niemand (persönliche Aufgabe)",
+  "Nothing": "Nichts",
+  "Previous": "Zurück",
+  "Save changes": "Änderungen speichern",
+  "Show task deadlines": "Aufgabenfristen anzeigen",
+  "Start time": "Beginn",
+  "The end time must be after the start time.": "Das Ende muss nach dem Beginn liegen.",
+  "This task is a milestone": "Diese Aufgabe ist ein Meilenstein",
+  "Title": "Titel",
+  "Type": "Typ",
+  "Week": "Woche",
+  "What needs to be done?": "Was ist zu tun?",
+  "{count} more": "{count} weitere",
+  "Task added.": "Aufgabe hinzugefügt.",
+  "Task updated.": "Aufgabe aktualisiert.",
+  "Event added.": "Termin hinzugefügt.",
+  "Event updated.": "Termin aktualisiert.",
+  "Event deleted.": "Termin gelöscht.",
+  // Review fixes: assigner, alerts, event-linked deadlines
+  "Assigned by": "Zugewiesen von",
+  "Assigned by {name}": "Zugewiesen von {name}",
+  "{count} days overdue": "{count} Tage überfällig",
+  Important: "Wichtig",
+  "Event updated. Linked task deadlines were recalculated.":
+    "Termin aktualisiert. Fristen verknüpfter Aufgaben wurden neu berechnet.",
+  "Calendar changed – a linked task is now overdue.":
+    "Kalender geändert – eine verknüpfte Aufgabe ist jetzt überfällig.",
+  "Event deleted. Linked tasks keep their deadlines.":
+    "Termin gelöscht. Verknüpfte Aufgaben behalten ihre Fristen.",
+  // PR #11 review fixes
+  "Overdue today": "Heute überfällig",
+  "{first} overlaps {second}": "{first} überschneidet sich mit {second}",
+  "Decide which meeting to move before confirming attendance.":
+    "Entscheiden Sie, welcher Termin verschoben wird, bevor Sie zusagen.",
+  // Calendar PR follow-up
+  "Changing the deadline or the linked event removes the event-relative offset.":
+    "Wenn Sie die Frist oder den verknüpften Termin ändern, wird der terminbezogene Versatz entfernt.",
+  "Waiting since {date}": "Ausstehend seit {date}",
+  "no end time": "keine Endzeit",
+  "A meeting without an end time is counted as one hour.":
+    "Ein Termin ohne Endzeit wird als eine Stunde gerechnet.",
+  "Without an end time, the meeting is shown and checked for overlaps as one hour.":
+    "Ohne Endzeit wird der Termin als eine Stunde dargestellt und auf Überschneidungen geprüft.",
+  "Task due": "Aufgabe fällig",
+  "Your task": "Ihre Aufgabe",
+  "Needs your attention": "Braucht Ihre Aufmerksamkeit",
+  "{count} overdue tasks": "{count} überfällige Aufgaben",
+  "Today: {events} events · {tasks} due":
+    "Heute: {events} Termine · {tasks} fällig",
+  "Next: {title} at {time}": "Als Nächstes: {title} um {time}",
+  Legend: "Legende",
+  "Due today": "Heute fällig",
+  "Due tomorrow": "Morgen fällig",
 } as const;
 
 export type TranslationKey = keyof typeof german;
@@ -322,7 +408,11 @@ export function translate(
 
 // Domain labels may be translated; research titles and user-authored content stay intact.
 export function translateLabel(locale: Locale, value: string): string {
-  return Object.hasOwn(dictionaries[locale], value)
-    ? translate(locale, value as TranslationKey)
+  if (Object.hasOwn(dictionaries[locale], value))
+    return translate(locale, value as TranslationKey);
+  // Derived Attention labels such as "5 days overdue".
+  const overdue = /^(\d+) days overdue$/.exec(value);
+  return overdue
+    ? translate(locale, "{count} days overdue", { count: overdue[1] })
     : value;
 }

@@ -4,6 +4,7 @@ import type { TranslationKey } from "./i18n";
 
 export const overviewPath = "/overview";
 export const tasksPath = "/tasks";
+export const calendarPath = "/calendar";
 
 // Guest (unauthenticated) routes. Register and forgot-password follow later.
 export const loginPath = "/login";
@@ -17,7 +18,7 @@ export const workspaceNavigation: {
   { id: "overview", label: "Overview", href: overviewPath },
   { id: "projects", label: "Projects" },
   { id: "tasks", label: "Tasks", href: tasksPath },
-  { id: "calendar", label: "Calendar" },
+  { id: "calendar", label: "Calendar", href: calendarPath },
   { id: "people", label: "People" },
   { id: "decisions", label: "Decisions" },
   { id: "documents", label: "Documents" },
