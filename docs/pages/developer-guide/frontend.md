@@ -38,13 +38,16 @@ The `app/(workspace)/` group serves `/overview` and `/tasks`. The shared layout 
 | --- | --- |
 | `components/layout/` | Workspace structure, sidebar links, top bar, theme, and shared overlays |
 | `components/providers/` | Locale and the shared workspace session |
-| `components/overview/` | Attention, Timeline, projects, metrics, and Quick Capture |
+| `components/overview/` | Attention, Timeline, projects, and metrics |
+| `components/quick-capture/` | Shared task capture panel and its interaction state |
 | `components/tasks/` and `components/search/` | Task views and workspace search |
 | `components/ui/` | Dialogs, icons, and shared UI primitives |
 
-The workspace session provides the task list, capture and completion actions, and the current schedule. Use `useWorkspace()` for feature components that share those records. Keep view filters and other page-specific controls local. Quick Capture is mounted once in the shell to preserve the same draft on Overview and Tasks.
+The workspace session provides the task list, capture and completion actions, and the current schedule. Use `useWorkspace()` for feature components that share those records. Keep view filters and other page-specific controls local. Quick Capture is mounted once in the shell. Open it from the top bar, with **N**, or with a workspace add-task action. On desktop it shares the available width with the workspace. On narrow screens the top bar stays available while capture uses the full content area. Closing the panel or navigating preserves the draft. The panel calls the existing workspace capture action for title and optional project. The action can also return a promise when persistent task creation becomes available.
 
 The development preview is selected with `?dashboard=empty`. The sidebar carries that selection between workspace pages, while the provider keeps populated and empty records in separate sessions. Reloading resets mock records. The production workspace always opens with populated sample data.
+
+The **Aa** control in the workspace top bar changes text size for the entire workspace. The standard size follows the browser's default, and the larger sizes scale from it. The preference is stored in this browser. Use rem units for UI text so pages and feature panels inherit the setting.
 
 ## Feature integration
 

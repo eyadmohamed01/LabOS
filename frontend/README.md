@@ -21,10 +21,12 @@ make dev
 
 ## Dashboard frontend
 
+Use **Aa** in the top bar to switch among standard, large, and extra-large text. LabOS remembers the selection in this browser.
+
 - `app/(workspace)/layout.tsx` mounts the shared workspace layout. Its pages mount the Overview and Tasks components.
-- `components/layout/` contains the workspace shell, sidebar, top bar, theme toggle and shared overlays. Quick Capture is composed in the shell so drafts survive navigation between Overview and Tasks.
+- `components/layout/` contains the workspace shell, sidebar, top bar, theme toggle and shared overlays. The top bar and **N** open the shared Quick Capture panel on every workspace route. The panel docks beside the workspace on desktop and fills the content area on narrow screens. Closing or navigating preserves the draft. Successful capture and **Discard draft** clear it.
 - `components/providers/` owns locale and workspace session state. `WorkspaceProvider` supplies captures, task status, the current schedule and derived tasks to the layout and pages.
-- `components/overview/`, `components/tasks/` and `components/search/` contain feature UI. `components/ui/` contains shared dialogs, icons and primitives.
+- `components/overview/`, `components/tasks/`, `components/quick-capture/` and `components/search/` contain feature UI. `components/ui/` contains shared dialogs, icons and primitives.
 - `lib/dashboardData.ts` holds typed sample data, separate from rendering. Its reference date is **18 November 2026**, with schedule times in Berlin (CET).
 - `types/dashboard.ts` defines the data contracts; `lib/dashboard.ts` contains date formatting and detail projections.
 - Projects show phase, the next milestone, and live open/overdue task counts. Research progress is not represented as a percentage.
@@ -53,11 +55,11 @@ Sidebar → **Tasks** opens `/tasks`, built from the Implementation Brief (§8�
 
 ## Empty dashboard preview
 
-In development (`npm run dev -- --webpack`), use **Development preview → Empty Dashboard** above Quick Capture, or open `http://localhost:3000/overview?dashboard=empty`. Choose **Populated Dashboard** to return. The control and query override are disabled in production.
+In development (`npm run dev -- --webpack`), use **Development preview → Empty Dashboard** below the page heading, or open `http://localhost:3000/overview?dashboard=empty`. Choose **Populated Dashboard** to return. The control and query override are disabled in production.
 
-The empty workspace supplies no projects or events to the sidebar, capture field, metrics, or search. It uses a generic professor identity. **Add a task** focuses the existing session-only capture field; captured tasks appear in Attention, metrics, and search. Project creation and calendar connection are visibly marked **Coming soon** and disabled. There are no integration calls or backend changes.
+The empty workspace supplies no projects or events to the sidebar, capture field, metrics, or search. It uses a generic professor identity. **Add a task** opens the shared session-only capture panel; captured tasks appear in Attention, metrics, and search. Project creation and calendar connection are visibly marked **Coming soon** and disabled. There are no integration calls or backend changes.
 
-Each preview keeps its own captures and completions. The preview query follows workspace navigation. Switching preview closes overlays and clears the capture draft. Refreshing clears both sessions. Themes and EN/DE translations apply to both views. Zero-data charts are omitted from the first-use view.
+Each preview keeps its own captures and completions. The preview query follows workspace navigation. Switching preview closes overlays and keeps a separate capture draft for each preview. Refreshing clears both sessions. Themes and EN/DE translations apply to both views. Zero-data charts are omitted from the first-use view.
 
 ## Local checks
 

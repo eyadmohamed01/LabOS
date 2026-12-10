@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
+import { textSizeInitializationScript } from "../lib/textSize";
 import { themeInitializationScript } from "../lib/theme";
 
 import "./globals.css";
@@ -14,7 +15,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" suppressHydrationWarning>
       <head>
         <script
-          dangerouslySetInnerHTML={{ __html: themeInitializationScript }}
+          dangerouslySetInnerHTML={{
+            __html: themeInitializationScript + "\n" + textSizeInitializationScript,
+          }}
         />
       </head>
       <body>{children}</body>
