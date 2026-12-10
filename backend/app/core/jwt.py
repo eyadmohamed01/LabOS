@@ -10,6 +10,7 @@ import jwt
 from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientConnectionError, PyJWKClientError, PyJWTError
 
+from app.core import errors
 from app.core.config import settings
 
 # Stay inside the JWKS cache window documented by Supabase.
@@ -18,9 +19,10 @@ _clients: dict[str, PyJWKClient] = {}
 
 
 class AccessTokenError(Exception):
-    def __init__(self, message: str, status_code: int = 401):
+    def __init__(self, message: str, status_code: int = 401, code: str = errors.INVALID_ACCESS_TOKEN):
         self.message = message
         self.status_code = status_code
+        self.code = code
         super().__init__(message)
 
 
@@ -35,7 +37,7 @@ class AccessTokenClaims:
 def verify_access_token(token: str) -> AccessTokenClaims:
     base_url = settings.supabase_url.strip().rstrip("/")
     if not base_url:
-        raise AccessTokenError("Supabase auth is not configured", status_code=503)
+        raise AccessTokenError("Supabase auth is not configured", status_code=503, code=errors.AUTH_UNAVAILABLE)
     issuer = f"{base_url}/auth/v1"
     try:
         signing_key = jwks_client_for(f"{issuer}/.well-known/jwks.json").get_signing_key_from_jwt(token)
@@ -49,9 +51,11 @@ def verify_access_token(token: str) -> AccessTokenClaims:
             options={"require": ["exp", "sub", "iss", "aud"]},
         )
     except PyJWKClientConnectionError as exc:
-        raise AccessTokenError("Could not verify access token", status_code=503) from exc
+        raise AccessTokenError(
+            "Could not verify access token", status_code=503, code=errors.AUTH_UNAVAILABLE
+        ) from exc
     except jwt.ExpiredSignatureError as exc:
-        raise AccessTokenError("Access token expired") from exc
+        raise AccessTokenError("Access token expired", code=errors.ACCESS_TOKEN_EXPIRED) from exc
     except (PyJWTError, PyJWKClientError) as exc:
         raise AccessTokenError("Invalid access token") from exc
 

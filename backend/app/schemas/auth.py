@@ -25,7 +25,8 @@ class AuthSession(BaseModel):
     refresh_token: str
     token_type: str
     expires_in: int
-    expires_at: int | None = None
+    # Unix timestamp in seconds. Always set for an issued session.
+    expires_at: int
     user: AuthUser
 
 

@@ -4,21 +4,47 @@ LabOS keeps its own REST API. These functions only create, refresh, and
 revoke Auth sessions. They do not read or write database rows.
 """
 
+import time
+
 import httpx
 
+from app.core import errors
 from app.core.config import settings
+from app.core.errors import ApiError
 from app.schemas.auth import AuthSession, AuthUser, RegisterResponse
 
+_SIGNUP = "signup"
+_LOGIN = "login"
+_REFRESH = "refresh"
+_LOGOUT = "logout"
 
-class SupabaseAuthError(Exception):
-    def __init__(self, status_code: int, message: str):
-        self.status_code = status_code
-        self.message = message
-        super().__init__(message)
+# Supabase `error_code` values (and OAuth `error` values) mapped to LabOS codes.
+_PROVIDER_CODES = {
+    "weak_password": errors.WEAK_PASSWORD,
+    "user_already_exists": errors.EMAIL_ALREADY_REGISTERED,
+    "email_exists": errors.EMAIL_ALREADY_REGISTERED,
+    "email_address_invalid": errors.INVALID_EMAIL,
+    "invalid_credentials": errors.INVALID_CREDENTIALS,
+    # Keep Supabase's masking: an unconfirmed address looks like a wrong password.
+    "email_not_confirmed": errors.INVALID_CREDENTIALS,
+    "refresh_token_not_found": errors.INVALID_REFRESH_TOKEN,
+    "refresh_token_already_used": errors.INVALID_REFRESH_TOKEN,
+    "session_not_found": errors.INVALID_REFRESH_TOKEN,
+    "session_expired": errors.INVALID_REFRESH_TOKEN,
+    "over_request_rate_limit": errors.RATE_LIMITED,
+    "over_email_send_rate_limit": errors.RATE_LIMITED,
+}
+
+# A generic rejection means different things per operation.
+_GENERIC_REJECTION = {
+    _LOGIN: errors.INVALID_CREDENTIALS,
+    _REFRESH: errors.INVALID_REFRESH_TOKEN,
+    _LOGOUT: errors.INVALID_ACCESS_TOKEN,
+}
 
 
 def register_with_password(email: str, password: str) -> RegisterResponse:
-    payload = _post("/signup", json={"email": email, "password": password})
+    payload = _post(_SIGNUP, "/signup", json={"email": email, "password": password})
     if _has_session(payload):
         session = _session_from(payload)
         return RegisterResponse(
@@ -35,6 +61,7 @@ def register_with_password(email: str, password: str) -> RegisterResponse:
 
 def login_with_password(email: str, password: str) -> AuthSession:
     payload = _post(
+        _LOGIN,
         "/token",
         params={"grant_type": "password"},
         json={"email": email, "password": password},
@@ -45,6 +72,7 @@ def login_with_password(email: str, password: str) -> AuthSession:
 def refresh_session(refresh_token: str) -> AuthSession:
     # Supabase rotates the refresh token. The caller must store the new one.
     payload = _post(
+        _REFRESH,
         "/token",
         params={"grant_type": "refresh_token"},
         json={"refresh_token": refresh_token},
@@ -62,13 +90,13 @@ def logout(access_token: str) -> None:
         access_token=access_token,
     )
     if response.status_code >= 400:
-        raise _error_from(response)
+        raise _error_from(_LOGOUT, response)
 
 
-def _post(path: str, *, params: dict[str, str] | None = None, json: dict[str, str]) -> dict:
+def _post(operation: str, path: str, *, params: dict[str, str] | None = None, json: dict[str, str]) -> dict:
     response = _request("POST", path, params=params, json=json)
     if response.status_code >= 400:
-        raise _error_from(response)
+        raise _error_from(operation, response)
     return _json_object(response)
 
 
@@ -94,47 +122,58 @@ def _request(
                 headers=headers,
             )
     except httpx.HTTPError as exc:
-        raise SupabaseAuthError(502, "Supabase auth is unavailable") from exc
+        raise ApiError(502, errors.AUTH_UNAVAILABLE) from exc
 
 
 def _configuration() -> tuple[str, str]:
     base_url = settings.supabase_url.strip().rstrip("/")
     api_key = settings.supabase_publishable_key.strip()
     if not base_url or not api_key:
-        raise SupabaseAuthError(503, "Supabase auth is not configured")
+        raise ApiError(503, errors.AUTH_UNAVAILABLE, "Supabase auth is not configured")
     return base_url, api_key
 
 
-def _error_from(response: httpx.Response) -> SupabaseAuthError:
-    status_code = response.status_code if response.status_code < 500 else 502
-    return SupabaseAuthError(status_code, _error_message(response))
+def _error_from(operation: str, response: httpx.Response) -> ApiError:
+    # Provider text is never forwarded. Only the mapped code picks the detail.
+    if response.status_code >= 500:
+        return ApiError(502, errors.AUTH_UNAVAILABLE)
+    return ApiError(response.status_code, _provider_code(operation, response))
 
 
-def _error_message(response: httpx.Response) -> str:
+def _provider_code(operation: str, response: httpx.Response) -> str:
     try:
         payload = response.json()
     except ValueError:
-        return "Supabase auth request failed"
+        payload = None
     if not isinstance(payload, dict):
-        return "Supabase auth request failed"
-    weak_password = payload.get("weak_password")
-    if isinstance(weak_password, dict):
-        message = weak_password.get("message") or payload.get("msg")
-        if isinstance(message, str) and message.strip():
-            return message.strip()
-    message = payload.get("error_description") or payload.get("msg")
-    if isinstance(message, str) and message.strip():
-        return message.strip()
-    return "Supabase auth request failed"
+        payload = {}
+    if isinstance(payload.get("weak_password"), dict):
+        return errors.WEAK_PASSWORD
+    for key in ("error_code", "error"):
+        value = payload.get(key)
+        if isinstance(value, str) and value in _PROVIDER_CODES:
+            return _PROVIDER_CODES[value]
+    if operation == _SIGNUP and payload.get("error_code") == "validation_failed" and _mentions_email(payload):
+        return errors.INVALID_EMAIL
+    if response.status_code == 429:
+        return errors.RATE_LIMITED
+    if operation in _GENERIC_REJECTION and response.status_code in (400, 401, 403, 404):
+        return _GENERIC_REJECTION[operation]
+    return errors.AUTH_REQUEST_FAILED
+
+
+def _mentions_email(payload: dict) -> bool:
+    message = payload.get("msg") or payload.get("error_description")
+    return isinstance(message, str) and "email" in message.lower()
 
 
 def _json_object(response: httpx.Response) -> dict:
     try:
         payload = response.json()
     except ValueError as exc:
-        raise SupabaseAuthError(502, "Supabase auth returned an unreadable response") from exc
+        raise ApiError(502, errors.AUTH_UNAVAILABLE, "Supabase auth returned an unreadable response") from exc
     if not isinstance(payload, dict):
-        raise SupabaseAuthError(502, "Supabase auth returned an unreadable response")
+        raise ApiError(502, errors.AUTH_UNAVAILABLE, "Supabase auth returned an unreadable response")
     return payload
 
 
@@ -146,13 +185,15 @@ def _has_session(payload: dict) -> bool:
 
 def _session_from(payload: dict) -> AuthSession:
     if not _has_session(payload):
-        raise SupabaseAuthError(502, "Supabase auth returned an incomplete session")
+        raise _incomplete("session")
     expires_in = payload.get("expires_in")
-    if isinstance(expires_in, bool) or not isinstance(expires_in, int):
-        raise SupabaseAuthError(502, "Supabase auth returned an incomplete session")
+    if not _positive_int(expires_in):
+        raise _incomplete("session")
     expires_at = payload.get("expires_at")
-    if isinstance(expires_at, bool) or not isinstance(expires_at, int):
-        expires_at = None
+    if not _positive_int(expires_at):
+        # Supabase omits expires_at in some responses. Derive it from the
+        # server's UTC Unix clock at the moment the session was received.
+        expires_at = _now() + expires_in
     token_type = payload.get("token_type")
     return AuthSession(
         access_token=payload["access_token"],
@@ -164,10 +205,22 @@ def _session_from(payload: dict) -> AuthSession:
     )
 
 
+def _positive_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _now() -> int:
+    return int(time.time())
+
+
+def _incomplete(part: str) -> ApiError:
+    return ApiError(502, errors.AUTH_UNAVAILABLE, f"Supabase auth returned an incomplete {part}")
+
+
 def _user_from(payload: dict) -> AuthUser:
     source = payload["user"] if isinstance(payload.get("user"), dict) else payload
     user_id = source.get("id")
     if not isinstance(user_id, str) or not user_id:
-        raise SupabaseAuthError(502, "Supabase auth returned an incomplete user")
+        raise _incomplete("user")
     email = source.get("email")
     return AuthUser(id=user_id, email=email if isinstance(email, str) and email else None)
