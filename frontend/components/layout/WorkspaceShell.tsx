@@ -318,6 +318,7 @@ function WorkspaceFrame({
           </div>
           <div className="workspace-capture-slot" inert={!captureOpen}>
             <QuickCapturePanel
+              live={live}
               preview={preview}
               projects={activeProjects}
               inputRef={captureInputRef}

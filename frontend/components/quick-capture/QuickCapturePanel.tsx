@@ -16,12 +16,14 @@ type Submission = {
 
 export function QuickCapturePanel({
   preview,
+  live = false,
   projects,
   inputRef,
   onCapture,
   onClose,
 }: {
   preview: DashboardPreview;
+  live?: boolean;
   projects: Project[];
   inputRef: RefObject<HTMLInputElement | null>;
   onCapture: (title: string, projectId?: string) => void | Promise<void>;
@@ -134,7 +136,7 @@ export function QuickCapturePanel({
         {result === "success" && (
           <p className={styles.success} aria-hidden="true">
             <Icon name="check" size={15} />
-            {t("Captured for this session.")}
+            {t(live ? "Task added." : "Captured for this session.")}
           </p>
         )}
         {result === "error" && (
