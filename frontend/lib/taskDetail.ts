@@ -1,7 +1,7 @@
 import { formatDate, getPerson } from "./dashboard";
 import { timelineItems } from "./dashboardData";
 import type { Locale } from "./i18n";
-import type { ItemDetail } from "../types/dashboard";
+import type { ItemDetail, Person } from "../types/dashboard";
 import type { Task, TaskStatus } from "../types/tasks";
 
 export const statusLabels: Record<TaskStatus, string> = {
@@ -18,10 +18,12 @@ export function taskDetail(
   locale: Locale = "en",
   all: readonly Task[] = [],
   events: readonly { id: string; title: string }[] = timelineItems,
+  members?: readonly Person[],
 ): ItemDetail {
   const date = (value: string) => formatDate(value, { year: "numeric" }, locale);
-  const requester = task.requesterId ? getPerson(task.requesterId) : undefined;
-  const creator = task.createdById ? getPerson(task.createdById) : undefined;
+  const lookup = (id: string) => members ? members.find((person) => person.id === id) : getPerson(id);
+  const requester = task.requesterId ? lookup(task.requesterId) : undefined;
+  const creator = task.createdById ? lookup(task.createdById) : undefined;
   const event = events.find((item) => item.id === task.eventId);
   const blocked = all.find((item) => item.id === task.blocksId);
   return {
@@ -34,11 +36,10 @@ export function taskDetail(
       { label: "Status", value: statusLabels[task.status] },
       {
         label: "Assigned to",
-        value: getPerson(task.ownerId)?.name ?? "Unassigned",
+        value: lookup(task.ownerId)?.name ?? "Unassigned",
       },
-      ...(requester ?? creator
-        ? [{ label: "Assigned by", value: (requester ?? creator)!.name }]
-        : []),
+      ...(requester ? [{ label: "Requested by", value: requester.name }] : []),
+      ...(creator ? [{ label: "Created by", value: creator.name }] : []),
       { label: "Created", value: date(task.createdDate) },
       {
         label: "Due",

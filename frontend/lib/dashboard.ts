@@ -8,6 +8,7 @@ import { translate, type Locale } from "./i18n";
 import type {
   AttentionItem,
   ItemDetail,
+  Person,
   Project,
   TimelineItem,
 } from "../types/dashboard";
@@ -71,7 +72,9 @@ export function attentionDetail(
 export function timelineDetail(
   item: TimelineItem,
   locale: Locale = "en",
+  members?: readonly Person[],
 ): ItemDetail {
+  const name = (id: string) => members ? members.find((person) => person.id === id)?.name : getPerson(id)?.name;
   return {
     title: item.title,
     eyebrow: item.kind,
@@ -87,7 +90,7 @@ export function timelineDetail(
       {
         label: "People",
         value: item.attendeeIds
-          .map((id) => getPerson(id)?.name)
+          .map(name)
           .filter(Boolean)
           .join(", "),
       },
@@ -98,7 +101,9 @@ export function timelineDetail(
 export function projectDetail(
   project: Project,
   locale: Locale = "en",
+  members?: readonly Person[],
 ): ItemDetail {
+  const name = (id: string) => members ? members.find((person) => person.id === id)?.name : getPerson(id)?.name;
   return {
     title: project.name,
     eyebrow: project.discipline,
@@ -109,11 +114,11 @@ export function projectDetail(
       { label: "Phase", value: project.phase },
       {
         label: "Next milestone",
-        value: `${project.nextMilestone} · ${formatDate(project.dueDate, { year: "numeric" }, locale)}`,
+                value: project.nextMilestone || "—",
       },
       {
         label: "Team",
-        value: project.memberIds.map((id) => getPerson(id)?.name).join(", "),
+        value: project.memberIds.map(name).filter(Boolean).join(", "),
       },
     ],
   };

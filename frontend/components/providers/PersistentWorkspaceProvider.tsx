@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useApiClient } from "../../hooks/useApiClient";
-import { projectDetail } from "../../lib/dashboard";
+import { projectDetail, timelineDetail } from "../../lib/dashboard";
 import { taskDetail } from "../../lib/taskDetail";
 import { daysBetween, isActive, isOverdue, taskAlerts } from "../../lib/tasks";
 import {
@@ -263,12 +263,17 @@ export function PersistentWorkspaceProvider({
         ? (days <= 0 ? t("Overdue today") : t("{count} days overdue", { count: days }))
         : reason === "follow-up" ? t("Follow up") : reason === "important" ? t("Important")
         : task.dueDate ? t("Due") + " " + formatDate(task.dueDate) : t("Due"),
-      detail, openDetail: setDetail, closeDetail,
+      detail, openDetail: (item) => {
+        const task = tasks.find((row) => row.id === item.attentionId);
+        const event = events.find((row) => row.id === item.eventId);
+        setDetail(task ? taskDetail(task, locale, tasks, events, people)
+          : event ? timelineDetail(event, locale, people) : item);
+      }, closeDetail,
       openProject: (id) => {
         const project = activeProjects.find((row) => row.id === id);
-        if (project) setDetail(projectDetail(project, locale));
+        if (project) setDetail(projectDetail(project, locale, people));
       },
-      openTask: (task) => setDetail(taskDetail(task, locale, tasks, events)),
+      openTask: (task) => setDetail(taskDetail(task, locale, tasks, events, people)),
       form, openTaskForm: (task, dueDate) => { setFormError(""); setForm({ kind: "task", task, dueDate }); },
       openEventForm: (event, date) => {
         setFormError(""); setForm({ kind: "event", event, date: date ?? event?.date ?? clock.date });
