@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
 import { getPerson } from "../../lib/dashboard";
-import { workspaceDate, workspaceTime } from "../../lib/dashboardData";
+import { useWorkspace } from "../providers/WorkspaceProvider";
 import type { TranslationKey } from "../../lib/i18n";
 import {
   byDeadline,
@@ -70,8 +70,7 @@ export function TasksView({
   onAddTask: () => void;
 }) {
   const { t, locale, formatDate } = useLocale();
-  const today = workspaceDate;
-  const nowTime = workspaceTime;
+  const { referenceDate: today, referenceTime: nowTime } = useWorkspace();
 
   const [view, setView] = useState<TaskViewId>("active");
   const [query, setQuery] = useState("");

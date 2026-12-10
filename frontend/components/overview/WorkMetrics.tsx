@@ -1,5 +1,6 @@
 import type { Person, TimelineItem } from "../../types/dashboard";
 import type { Task } from "../../types/tasks";
+import type { OverviewProjection } from "../../lib/workspaceApi";
 import { isActive, taskMetrics } from "../../lib/tasks";
 import { useLocale } from "../providers/LocaleProvider";
 import { Avatar } from "../ui/Primitives";
@@ -10,45 +11,48 @@ import type { TranslationKey } from "../../lib/i18n";
 export function WorkMetrics({
   tasks,
   schedule,
-  referenceDate,
+  referenceDate, projection, sessionCaptured = 0, sessionResolved = 0,
 }: {
   tasks: Task[];
   schedule: TimelineItem[];
   referenceDate: string;
+  projection?: OverviewProjection["metrics"];
+  sessionCaptured?: number;
+  sessionResolved?: number;
 }) {
   const { t } = useLocale();
   const metrics = taskMetrics(tasks, schedule, referenceDate);
   const cells: {
     label: TranslationKey;
-    value: number;
+    value: number | string;
     hint: TranslationKey;
     icon: IconName;
     tone: string;
   }[] = [
     {
       label: "Open tasks",
-      value: metrics.open,
+      value: projection ? projection.openTasks ?? "—" : metrics.open,
       hint: "Current workspace",
       icon: "tasks",
       tone: "violet",
     },
     {
       label: "Resolved",
-      value: metrics.resolved,
+      value: projection ? sessionResolved : metrics.resolved,
       hint: "This session",
       icon: "check",
       tone: "sage",
     },
     {
       label: "Captured",
-      value: metrics.captured,
+      value: projection ? sessionCaptured : metrics.captured,
       hint: "This session",
       icon: "plus",
       tone: "blue",
     },
     {
       label: "Deadlines",
-      value: metrics.deadlines,
+      value: projection ? projection.deadlinesNext7Days ?? "—" : metrics.deadlines,
       hint: "Next 7 days",
       icon: "calendar",
       tone: "amber",
@@ -81,10 +85,12 @@ export function WorkMetrics({
 export function WorkInsights({
   tasks: all,
   people,
+  projection,
 }: {
   tasks: Task[];
   /** Workspace members for the assignee chart. */
   people: Person[];
+  projection?: OverviewProjection["metrics"];
 }) {
   const { t } = useLocale();
   const tasks = all.filter(isActive);
@@ -93,7 +99,9 @@ export function WorkInsights({
   const priorities = ["high", "normal", "low"] as const;
   const assignments = people.map((person) => ({
     person,
-    count: tasks.filter((item) => item.ownerId === person.id).length,
+    count: projection?.openByAssignee
+      ? projection.openByAssignee.find((row) => row.ownerId === person.id)?.count ?? 0
+      : tasks.filter((item) => item.ownerId === person.id).length,
   }));
   const max = Math.max(1, ...assignments.map(({ count }) => count));
   return (
@@ -139,9 +147,8 @@ export function WorkInsights({
               </dt>
               <dd>
                 {
-                  tasks.filter(
-                    (item) => (item.priority ?? "normal") === priority,
-                  ).length
+                  projection ? projection.openByPriority?.[priority] ?? "—"
+                    : tasks.filter((item) => (item.priority ?? "normal") === priority).length
                 }
               </dd>
             </div>

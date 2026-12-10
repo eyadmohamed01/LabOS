@@ -4,7 +4,7 @@ title: Overview API contract
 
 # Overview API contract
 
-Issue #20 defines the response for the proposed `GET /api/workspaces/{workspaceId}/overview`. The route will be registered after the shared authentication and workspace membership checks are available. The read is scoped to the requested workspace and authenticated viewer. The future handler will return 401 for a missing or invalid session, 404 for an unknown or inaccessible workspace, and 503 for a required dependency failure. A source may be explicitly unavailable during local integration. Access failures must never be treated as partial data.
+Issue #20 defines the response for the proposed `GET /api/workspaces/{workspaceId}/overview`. The sprint integration registers this route behind shared authentication and active workspace membership. The read is scoped to the requested workspace and authenticated viewer. The handler returns 401 for a missing or invalid session, 404 for an unknown or inaccessible workspace, and 503 for a required dependency failure. A source may be explicitly unavailable during local integration. Access failures must never be treated as partial data.
 
 ## Response
 

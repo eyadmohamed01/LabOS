@@ -2,7 +2,7 @@
 
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { workspaceDate } from "../../lib/dashboardData";
+
 import { readDashboardPreview, type DashboardPreview } from "../../lib/dashboardPreview";
 import { workspaceNavigation } from "../../lib/workspaceRoutes";
 import { useLocale } from "../providers/LocaleProvider";
@@ -81,7 +81,7 @@ function WorkspaceFrame({
     closeDetail,
     closeForm,
     openProject,
-    capture,
+    capture, referenceDate: workspaceDate, live,
     dismissNotice,
   } = useWorkspace();
 
@@ -311,11 +311,7 @@ function WorkspaceFrame({
               <footer className="workspace-footer">
                 <span className="footer-brand">LabOS</span>
                 <span>
-                  {t(
-                    firstUse
-                      ? "Preview workspace · Changes reset on refresh"
-                      : "Sample data · Changes reset on refresh",
-                  )}
+                  {t(live ? "Connected workspace" : "Preview workspace · Changes reset on refresh")}
                 </span>
               </footer>
             </main>

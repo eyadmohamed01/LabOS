@@ -1,6 +1,6 @@
 "use client";
 
-import { workspaceDate } from "../../lib/dashboardData";
+
 import { useWorkspace } from "../providers/WorkspaceProvider";
 import { ActiveProjects } from "./ActiveProjects";
 import { AttentionPanel } from "./AttentionPanel";
@@ -10,7 +10,7 @@ import { WorkInsights, WorkMetrics } from "./WorkMetrics";
 
 export function Overview() {
   const {
-    firstUse,
+    firstUse, referenceDate, overview, sessionCaptured, sessionResolved,
     attention,
     completedIds,
     tasks,
@@ -32,7 +32,7 @@ export function Overview() {
         items={attention}
         tasks={tasks}
         completedIds={completedIds}
-        referenceDate={workspaceDate}
+        referenceDate={referenceDate}
         events={events}
         conflicts={conflictIds}
         me={sessionUserId}
@@ -48,7 +48,10 @@ export function Overview() {
       <WorkMetrics
         tasks={tasks}
         schedule={events}
-        referenceDate={workspaceDate}
+        referenceDate={referenceDate}
+        projection={overview?.metrics}
+        sessionCaptured={sessionCaptured}
+        sessionResolved={sessionResolved}
       />
       <div className="dashboard-zones">
         <div className="work-zone">
@@ -58,7 +61,7 @@ export function Overview() {
             onToggle={toggleItem}
             onDetail={openDetail}
           />
-          <WorkInsights tasks={tasks} people={workspacePeople} />
+          <WorkInsights tasks={tasks} people={workspacePeople} projection={overview?.metrics} />
         </div>
         <TimelinePanel
           items={events}

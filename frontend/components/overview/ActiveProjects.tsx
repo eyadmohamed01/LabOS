@@ -1,7 +1,7 @@
 import { useLocale } from "../providers/LocaleProvider";
 import type { Project } from "../../types/dashboard";
 import type { Task } from "../../types/tasks";
-import { workspaceDate, workspaceTime } from "../../lib/dashboardData";
+import { useWorkspace } from "../providers/WorkspaceProvider";
 import { projectCounts } from "../../lib/tasks";
 import { Icon } from "../ui/Icon";
 import { AvatarGroup } from "../ui/Primitives";
@@ -16,6 +16,7 @@ export function ActiveProjects({
   tasks: Task[];
 }) {
   const { t, formatDate } = useLocale();
+  const { overview, referenceDate, referenceTime } = useWorkspace();
 
   return (
     <section className="active-projects" aria-labelledby="projects-heading">
@@ -23,13 +24,15 @@ export function ActiveProjects({
         <div>
           <h2 id="projects-heading">
             {t("Active projects")}
-            <span className="count">{projects.length}</span>
+            <span className="count">{overview?.activeProjects.total ?? projects.length}</span>
           </h2>
         </div>
       </div>
       <div className="project-grid">
         {projects.map((project) => {
-          const counts = projectCounts(project.id, tasks, workspaceDate, workspaceTime);
+          const saved = overview?.activeProjects.items.find((row) => row.id === project.id);
+          const counts = saved ? { open: saved.openTasks, overdue: saved.overdueTasks }
+            : projectCounts(project.id, tasks, referenceDate, referenceTime);
           return (
             <article key={project.id} className="panel project-card">
               <div className="project-card-top">
@@ -56,11 +59,11 @@ export function ActiveProjects({
               </div>
               <div className="project-next">
                 <span>{t("Next milestone")}</span>
-                <strong>{project.nextMilestone}</strong>
+                <strong>{project.nextMilestone || "—"}</strong>
               </div>
               <div className="project-task-counts">
-                <span>{t("{count} open", { count: counts.open })}</span>
-                {counts.overdue > 0 && (
+                <span>{counts.open === null ? "—" : t("{count} open", { count: counts.open })}</span>
+                {counts.overdue !== null && counts.overdue > 0 && (
                   <span className="project-overdue">
                     {t("{count} overdue", { count: counts.overdue })}
                   </span>
@@ -70,7 +73,7 @@ export function ActiveProjects({
                 <AvatarGroup ids={project.memberIds} />
                 <span>
                   <Icon name="calendar" size={13} />
-                  {formatDate(project.dueDate)}
+                  {project.dueDate ? formatDate(project.dueDate) : "—"}
                 </span>
               </div>
             </article>

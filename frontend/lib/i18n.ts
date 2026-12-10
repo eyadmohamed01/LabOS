@@ -147,6 +147,8 @@ const german = {
   "Captured for this session.": "Für diese Sitzung erfasst.",
   "Captured for review.": "Zur Prüfung erfasst.",
   "Just captured": "Gerade erfasst",
+  "Connected workspace": "Verbundener Arbeitsbereich",
+  "Schedule conflict": "Terminkonflikt",
   "2 days overdue": "2 Tage überfällig",
   "1 day overdue": "1 Tag überfällig",
   "Waiting since 13 Nov": "Ausstehend seit 13. Nov.",

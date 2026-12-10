@@ -40,8 +40,10 @@ import {
 import type { AttentionItem, ItemDetail, Person, Project, TimelineItem } from "../../types/dashboard";
 import type { Task, TaskStatus } from "../../types/tasks";
 import { useLocale } from "./LocaleProvider";
+import { PersistentWorkspaceProvider } from "./PersistentWorkspaceProvider";
+import type { OverviewProjection } from "../../lib/workspaceApi";
 
-type Notice = {
+export type Notice = {
   message: string;
   /** Overview items and calendar warnings: Undo toggles the completion again. */
   undoId?: string;
@@ -58,6 +60,14 @@ export type FormState =
 interface WorkspaceContextValue {
   preview: DashboardPreview;
   firstUse: boolean;
+  live: boolean;
+  referenceDate: string;
+  referenceTime: string;
+  overview: OverviewProjection | null;
+  sessionCaptured: number;
+  sessionResolved: number;
+  formError: string;
+  saving: boolean;
   /** ONE session user for ownership, task views, calendar and alerts. */
   sessionUserId: string;
   /** Attention list derived from the CURRENT tasks and events (overdue, follow-ups, calendar warnings, captures). */
@@ -96,9 +106,20 @@ interface WorkspaceContextValue {
   dismissNotice: () => void;
 }
 
-const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+export const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
-export function WorkspaceProvider({
+export function WorkspaceProvider(props: {
+  preview: DashboardPreview;
+  onFocusCapture: () => void;
+  children: ReactNode;
+}) {
+  if (process.env.NODE_ENV === "development" && props.preview === "empty") {
+    return <PreviewWorkspaceProvider {...props} />;
+  }
+  return <PersistentWorkspaceProvider onFocusCapture={props.onFocusCapture}>{props.children}</PersistentWorkspaceProvider>;
+}
+
+function PreviewWorkspaceProvider({
   preview,
   onFocusCapture,
   children,
@@ -497,6 +518,14 @@ export function WorkspaceProvider({
       value={{
         preview,
         firstUse,
+        live: false,
+        referenceDate: workspaceDate,
+        referenceTime: workspaceTime,
+        overview: null,
+        sessionCaptured: 0,
+        sessionResolved: 0,
+        formError: "",
+        saving: false,
         sessionUserId,
         attention,
         completedIds,
@@ -506,7 +535,10 @@ export function WorkspaceProvider({
         events,
         conflictIds,
         unresolvedCount,
-        capture,
+        capture: (title, projectId) => saveTask({
+          id: "", title, projectId, description: "", ownerId: sessionUserId,
+          status: "open", createdDate: workspaceDate, source: "capture",
+        }),
         focusCapture: onFocusCapture,
         alerts,
         calendarWarnings,

@@ -19,7 +19,7 @@ export function EventDialog({
   me,
   people,
   projects,
-  onSave,
+  onSave, saving = false, error = "",
   onDelete,
   onClose,
 }: {
@@ -29,6 +29,8 @@ export function EventDialog({
   me: string;
   people: Person[];
   projects: { id: string; name: string }[];
+  saving?: boolean;
+  error?: string;
   onSave: (event: TimelineItem) => void;
   onDelete: (id: string) => void;
   onClose: () => void;
@@ -84,6 +86,7 @@ export function EventDialog({
       initialFocus={titleRef}
     >
       <form className="task-form" onSubmit={submit}>
+        {error && <p role="alert" className="auth-error">{error}</p>}
         <label className="field field-wide">
           <span>{t("Title")}</span>
           <input
@@ -186,7 +189,7 @@ export function EventDialog({
             <button
               type="button"
               className="button button-danger"
-              onClick={() => (confirmDelete ? onDelete(event.id) : setConfirmDelete(true))}
+              disabled={saving} onClick={() => (confirmDelete ? onDelete(event.id) : setConfirmDelete(true))}
             >
               {t(confirmDelete ? "Confirm delete" : "Delete event")}
             </button>
@@ -200,7 +203,7 @@ export function EventDialog({
             <button
               type="submit"
               className="button button-primary"
-              disabled={!title.trim() || !date || badRange}
+              disabled={saving || !title.trim() || !date || badRange}
             >
               {t(event ? "Save changes" : "Add event")}
             </button>

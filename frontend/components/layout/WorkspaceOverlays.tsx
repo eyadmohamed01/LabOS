@@ -1,7 +1,7 @@
 "use client";
 
 import { attentionDetail } from "../../lib/dashboard";
-import { workspaceDate } from "../../lib/dashboardData";
+
 import type { ItemDetail } from "../../types/dashboard";
 import { useLocale } from "../providers/LocaleProvider";
 import { useWorkspace } from "../providers/WorkspaceProvider";
@@ -41,7 +41,7 @@ export function WorkspaceOverlays({
     openEventForm,
     closeForm,
     saveTask,
-    saveEvent,
+    saveEvent, referenceDate: workspaceDate, formError, saving,
     deleteEvent,
     toggleItem,
     isDone,
@@ -203,6 +203,8 @@ export function WorkspaceOverlays({
           today={workspaceDate}
           defaultDueDate={form.dueDate}
           onSave={saveTask}
+          saving={saving}
+          error={formError}
           onClose={closeForm}
         />
       )}
@@ -214,6 +216,8 @@ export function WorkspaceOverlays({
           people={workspacePeople}
           projects={activeProjects}
           onSave={saveEvent}
+          saving={saving}
+          error={formError}
           onDelete={deleteEvent}
           onClose={closeForm}
         />

@@ -66,11 +66,7 @@ Sidebar → **Calendar** opens `/calendar` (`components/calendar/CalendarView.ts
 
 Nothing calls Supabase yet; the app uses in-memory sample data.
 
-- `lib/taskRepository.ts` is the only persistence layer: `list`, `get`, `create`, `update`, `upsertMany`, `remove`, with a Supabase (REST, no extra dependency) and an in-memory implementation. `getTaskRepository()` returns Supabase only when real keys are present.
-- `supabase/schema.sql` (repository root) is the table definition to run in the Supabase SQL editor. Row Level Security is **enabled with no policies**, so the browser cannot read or write anything until proper workspace-scoped policies exist; a commented template for workspace membership is included. Never add a blanket `using (true)` policy.
 - The repository-root `.env.example` lists the Supabase variables as empty, commented placeholders. Copy it to `.env.local`. The **service-role key is for scripts only**; never prefix it with `NEXT_PUBLIC_` or import it from a component.
-- `frontend/scripts/seed-supabase.mjs` populates the table from `lib/taskData.ts`: dry run by default, `--apply` to send (run from `frontend/`: `node --env-file=.env.local scripts/seed-supabase.mjs --apply`; it reads `NEXT_PUBLIC_SUPABASE_URL` and the service-role key, which belongs only in this script's environment).
-- To connect later: load with `getTaskRepository().list()` in `components/providers/WorkspaceProvider.tsx` and call `create` / `update` from `saveTask`.
 
 ## Empty dashboard preview
 
@@ -99,4 +95,4 @@ The repository currently has no lint script or ESLint configuration. For hot rel
 
 The dependency-free Node test runner uses native TypeScript stripping (Node 22.18+ or Node 24). Tests cover short-query precision, ranking, multi-term matching, typos, German normalization, combined filters, session records, metric boundaries, meeting overlaps, and capture IDs without browser crypto or a monotonic clock.
 
-For a UI smoke test, open `/overview` and `/tasks` directly, use the sidebar, and use browser Back and Forward. Capture a task and verify it remains visible in Tasks, Attention, global search and notifications after navigation. Also check capture (including blank input), attention categories, resolution and Undo, search and its no-results state, and event/project detail dialogs. Check EN/DE labels, dates, and longer German strings on desktop. Verify keyboard focus and responsive overflow. Sample edits should reset on refresh.
+For a UI smoke test, open `/overview` and `/tasks` directly, use the sidebar, and use browser Back and Forward. Capture a task and verify it remains visible in Tasks, Attention, global search and notifications after navigation. Also check capture (including blank input), attention categories, resolution and Undo, search and its no-results state, and event/project detail dialogs. Check EN/DE labels, dates, and longer German strings on desktop. Verify keyboard focus and responsive overflow. The explicitly selected empty preview resets on refresh. Live workspace changes persist.

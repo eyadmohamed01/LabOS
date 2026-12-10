@@ -27,7 +27,7 @@ export function TaskDialog({
   me,
   today,
   defaultDueDate,
-  onSave,
+  onSave, saving = false, error = "",
   onClose,
 }: {
   task?: Task;
@@ -41,6 +41,8 @@ export function TaskDialog({
   today: string;
   /** Pre-fills the deadline of a NEW task (e.g. the day chosen in the Calendar). */
   defaultDueDate?: string;
+  saving?: boolean;
+  error?: string;
   onSave: (task: Task) => void;
   onClose: () => void;
 }) {
@@ -123,6 +125,7 @@ export function TaskDialog({
       initialFocus={titleRef}
     >
       <form className="task-form" onSubmit={submit}>
+        {error && <p role="alert" className="auth-error">{error}</p>}
         <label className="field field-wide">
           <span>{t("Title")}</span>
           <input
@@ -286,7 +289,7 @@ export function TaskDialog({
           <button type="button" className="button" onClick={onClose}>
             {t("Cancel")}
           </button>
-          <button type="submit" className="button button-primary" disabled={!title.trim()}>
+          <button type="submit" className="button button-primary" disabled={saving || !title.trim()}>
             {t(editing ? "Save changes" : "Add task")}
           </button>
         </div>

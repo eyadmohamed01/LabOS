@@ -121,10 +121,11 @@ export function projectDetail(
 
 export function timelinePeriod(
   date: string,
+  referenceDate = workspaceDate,
 ): "Today" | "Tomorrow" | "Coming up" | "Later" {
   const days = Math.round(
     (Date.parse(`${date}T12:00:00Z`) -
-      Date.parse(`${workspaceDate}T12:00:00Z`)) /
+      Date.parse(`${referenceDate}T12:00:00Z`)) /
       86400000,
   );
   return days <= 0

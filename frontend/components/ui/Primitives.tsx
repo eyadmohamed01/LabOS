@@ -1,4 +1,4 @@
-import { getPerson, getProject } from "../../lib/dashboard";
+import { useWorkspace } from "../providers/WorkspaceProvider";
 import { useLocale } from "../providers/LocaleProvider";
 
 export function Avatar({
@@ -8,7 +8,7 @@ export function Avatar({
   personId: string;
   small?: boolean;
 }) {
-  const person = getPerson(personId);
+  const person = useWorkspace().workspacePeople.find((row) => row.id === personId);
   if (!person) return null;
   return (
     <span
@@ -42,7 +42,7 @@ export function AvatarGroup({ ids }: { ids: string[] }) {
 
 export function ProjectLabel({ projectId }: { projectId?: string }) {
   const { t } = useLocale();
-  const project = getProject(projectId);
+  const project = useWorkspace().activeProjects.find((row) => row.id === projectId);
   return (
     <span className="project-label">
       <span className={`project-dot tone-${project?.tone ?? "violet"}`} />

@@ -3,7 +3,7 @@ import { useLocale } from "../providers/LocaleProvider";
 
 import { useMemo, useState, type ReactNode } from "react";
 import { addDays, timelineDetail, timelinePeriod } from "../../lib/dashboard";
-import { workspaceDate, workspaceTime } from "../../lib/dashboardData";
+import { useWorkspace } from "../providers/WorkspaceProvider";
 import { calendarDeadlines, isOverdue } from "../../lib/tasks";
 import type { ItemDetail, TimelineItem } from "../../types/dashboard";
 import type { Task } from "../../types/tasks";
@@ -16,7 +16,7 @@ type Entry =
   | { type: "task"; key: string; date: string; sort: string; task: Task };
 
 export function TimelinePanel({
-  items,
+  items: baseItems,
   conflicts,
   tasks = [],
   me,
@@ -35,6 +35,11 @@ export function TimelinePanel({
   emptyContent?: ReactNode;
 }) {
   const { t, text, locale, formatDate } = useLocale();
+  const { overview, referenceDate: workspaceDate, referenceTime: workspaceTime } = useWorkspace();
+  const projection = overview?.timeline;
+  const items = projection ? baseItems.filter((event) => projection.items.some(
+    (row) => row.source.kind === "calendar-event" && row.source.id === event.id,
+  )) : baseItems;
 
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
   const [onlyDeadlines, setOnlyDeadlines] = useState(false);
@@ -42,18 +47,20 @@ export function TimelinePanel({
   // event is not listed twice.
   const upcomingTasks = useMemo(
     () =>
-      me && onOpenTask
+      projection ? tasks.filter((task) => projection.items.some(
+        (row) => row.source.kind === "task" && row.source.id === task.id,
+      )) : me && onOpenTask
         ? calendarDeadlines(tasks, items, me, workspaceDate, workspaceTime).filter(
             (task) =>
               task.dueDate! >= workspaceDate &&
               !isOverdue(task, workspaceDate, workspaceTime),
           )
         : [],
-    [tasks, items, me, onOpenTask],
+    [tasks, items, me, onOpenTask, projection, workspaceDate, workspaceTime],
   );
   const entries: Entry[] = [
     ...items
-      .filter((item) => !onlyDeadlines || item.kind === "deadline")
+      .filter((item) => !onlyDeadlines || item.kind !== "meeting")
       .map((event): Entry => ({
         type: "event",
         key: event.id,
@@ -87,8 +94,20 @@ export function TimelinePanel({
       open: () => onOpenTask?.(task),
     })),
   ].sort((a, b) => a.sort.localeCompare(b.sort));
-  const nextDeadline = next[0];
-  const todayCount =
+  const nextRow = projection?.nextDeadline;
+  const nextDeadline = nextRow ? {
+    title: nextRow.title, date: nextRow.date, time: nextRow.time,
+    open: () => {
+      if (nextRow.source.kind === "task") {
+        const task = tasks.find((row) => row.id === nextRow.source.id);
+        if (task) onOpenTask?.(task);
+      } else {
+        const event = baseItems.find((row) => row.id === nextRow.source.id);
+        if (event) onDetail(timelineDetail(event, locale));
+      }
+    },
+  } : projection ? undefined : next[0];
+  const todayCount = projection ? projection.todayCount :
     items.filter((item) => item.date === workspaceDate).length +
     upcomingTasks.filter((task) => task.dueDate === workspaceDate).length;
 
@@ -114,7 +133,7 @@ export function TimelinePanel({
           </h2>
         </div>
         <span className="timeline-today-count">
-          {t("{count} today", { count: todayCount })}
+          {todayCount === null ? "—" : t("{count} today", { count: todayCount })}
         </span>
       </div>
       <div className="panel timeline-panel">
@@ -158,7 +177,7 @@ export function TimelinePanel({
         <div className="timeline-groups">
           {periods.map((period) => {
             const group = entries.filter(
-              (entry) => timelinePeriod(entry.date) === period,
+              (entry) => timelinePeriod(entry.date, workspaceDate) === period,
             );
             const isCollapsed = collapsed.has(period);
             const groupId = `timeline-${period.toLowerCase().replaceAll(" ", "-")}`;
