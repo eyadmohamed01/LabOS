@@ -1,0 +1,246 @@
+{
+  "workspaceId": "demo-imaging",
+  "asOf": "2026-03-28T07:30:00Z",
+  "timezone": "Europe/Berlin",
+  "sources": {
+    "tasks": "ready",
+    "calendar": "ready",
+    "projects": "ready",
+    "people": "ready"
+  },
+  "people": [
+    {
+      "id": "maya",
+      "name": "Maya Bauer",
+      "initials": "MB",
+      "avatarUrl": null
+    },
+    {
+      "id": "luis",
+      "name": "Luis Costa",
+      "initials": "LC",
+      "avatarUrl": null
+    }
+  ],
+  "attention": {
+    "items": [
+      {
+        "source": {
+          "kind": "task",
+          "id": "controls"
+        },
+        "kind": "overdue",
+        "title": "Review control samples",
+        "description": "Imaging pilot",
+        "projectId": "imaging",
+        "ownerId": "maya",
+        "requesterId": null,
+        "priority": "high",
+        "dueDate": "2026-03-27",
+        "dueTime": null,
+        "waitingSince": null,
+        "conflict": null
+      },
+      {
+        "source": {
+          "kind": "calendar-conflict",
+          "id": "review-and-handoff"
+        },
+        "kind": "calendar",
+        "title": "Schedule overlap",
+        "description": "",
+        "projectId": "imaging",
+        "ownerId": null,
+        "requesterId": null,
+        "priority": null,
+        "dueDate": null,
+        "dueTime": null,
+        "waitingSince": null,
+        "conflict": {
+          "events": [
+            {
+              "id": "review",
+              "title": "Results review"
+            },
+            {
+              "id": "handoff",
+              "title": "Lab handoff"
+            }
+          ],
+          "assumedEnd": true
+        }
+      },
+      {
+        "source": {
+          "kind": "task",
+          "id": "replicates"
+        },
+        "kind": "follow-up",
+        "title": "Confirm replicate metadata",
+        "description": "Imaging pilot",
+        "projectId": "imaging",
+        "ownerId": "luis",
+        "requesterId": "maya",
+        "priority": "normal",
+        "dueDate": null,
+        "dueTime": null,
+        "waitingSince": "2026-03-19",
+        "conflict": null
+      },
+      {
+        "source": {
+          "kind": "task",
+          "id": "report"
+        },
+        "kind": "capture",
+        "title": "Submit analysis report",
+        "description": "Imaging pilot",
+        "projectId": "imaging",
+        "ownerId": "maya",
+        "requesterId": "maya",
+        "priority": "normal",
+        "dueDate": "2026-03-29",
+        "dueTime": "16:30",
+        "waitingSince": null,
+        "conflict": null
+      }
+    ],
+    "countsByKind": {
+      "overdue": 1,
+      "followUp": 1,
+      "calendar": 1,
+      "capture": 1
+    }
+  },
+  "timeline": {
+    "items": [
+      {
+        "source": {
+          "kind": "calendar-event",
+          "id": "review"
+        },
+        "kind": "meeting",
+        "title": "Results review",
+        "description": "Review the microscopy run",
+        "date": "2026-03-28",
+        "time": "10:00",
+        "endTime": "10:45",
+        "location": "Imaging lab",
+        "projectId": "imaging",
+        "attendeeIds": [
+          "maya",
+          "luis"
+        ]
+      },
+      {
+        "source": {
+          "kind": "calendar-event",
+          "id": "handoff"
+        },
+        "kind": "meeting",
+        "title": "Lab handoff",
+        "description": "Review the microscopy run",
+        "date": "2026-03-28",
+        "time": "10:30",
+        "endTime": null,
+        "location": "Imaging lab",
+        "projectId": "imaging",
+        "attendeeIds": [
+          "maya",
+          "luis"
+        ]
+      },
+      {
+        "source": {
+          "kind": "task",
+          "id": "report"
+        },
+        "kind": "deadline",
+        "title": "Submit analysis report",
+        "description": "Add the control replicates",
+        "date": "2026-03-29",
+        "time": "16:30",
+        "endTime": null,
+        "location": null,
+        "projectId": "imaging",
+        "attendeeIds": []
+      },
+      {
+        "source": {
+          "kind": "task",
+          "id": "milestone"
+        },
+        "kind": "milestone",
+        "title": "Release imaging dataset",
+        "description": "Publish reviewed metadata",
+        "date": "2026-04-02",
+        "time": null,
+        "endTime": null,
+        "location": null,
+        "projectId": "imaging",
+        "attendeeIds": []
+      }
+    ],
+    "nextDeadline": {
+      "source": {
+        "kind": "task",
+        "id": "report"
+      },
+      "kind": "deadline",
+      "title": "Submit analysis report",
+      "description": "Add the control replicates",
+      "date": "2026-03-29",
+      "time": "16:30",
+      "endTime": null,
+      "location": null,
+      "projectId": "imaging",
+      "attendeeIds": []
+    },
+    "todayCount": 2
+  },
+  "metrics": {
+    "openTasks": 5,
+    "deadlinesNext7Days": 2,
+    "openByPriority": {
+      "high": 1,
+      "normal": 3,
+      "low": 1
+    },
+    "openByAssignee": [
+      {
+        "ownerId": "maya",
+        "count": 3
+      },
+      {
+        "ownerId": "luis",
+        "count": 2
+      }
+    ]
+  },
+  "activeProjects": {
+    "items": [
+      {
+        "id": "imaging",
+        "code": "IMG",
+        "name": "Imaging pilot",
+        "description": "Validate the microscopy workflow",
+        "discipline": "Imaging",
+        "status": "needs-attention",
+        "phase": "Review",
+        "dueDate": "2026-04-03",
+        "memberIds": [
+          "maya",
+          "luis"
+        ],
+        "openTasks": 5,
+        "overdueTasks": 1,
+        "nextMilestone": {
+          "taskId": "milestone",
+          "title": "Release imaging dataset",
+          "dueDate": "2026-04-02"
+        }
+      }
+    ],
+    "total": 1
+  }
+}

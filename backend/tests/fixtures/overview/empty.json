@@ -1,0 +1,40 @@
+{
+  "workspaceId": "demo-empty",
+  "asOf": "2026-03-28T07:30:00Z",
+  "timezone": "Europe/Berlin",
+  "sources": {
+    "tasks": "ready",
+    "calendar": "ready",
+    "projects": "ready",
+    "people": "ready"
+  },
+  "people": [],
+  "attention": {
+    "items": [],
+    "countsByKind": {
+      "overdue": 0,
+      "followUp": 0,
+      "calendar": 0,
+      "capture": 0
+    }
+  },
+  "timeline": {
+    "items": [],
+    "nextDeadline": null,
+    "todayCount": 0
+  },
+  "metrics": {
+    "openTasks": 0,
+    "deadlinesNext7Days": 0,
+    "openByPriority": {
+      "high": 0,
+      "normal": 0,
+      "low": 0
+    },
+    "openByAssignee": []
+  },
+  "activeProjects": {
+    "items": [],
+    "total": 0
+  }
+}

@@ -33,6 +33,7 @@ const sidebars: SidebarsConfig = {
         "developer-guide/docker",
         "developer-guide/make-commands",
         "developer-guide/wifi-testing",
+        "developer-guide/overview-api",
         "developer-guide/troubleshooting",
       ],
     },

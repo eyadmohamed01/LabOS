@@ -1,0 +1,134 @@
+{
+  "workspaceId": "demo-imaging",
+  "asOf": "2026-03-28T07:30:00Z",
+  "timezone": "Europe/Berlin",
+  "sources": {
+    "tasks": "unavailable",
+    "calendar": "ready",
+    "projects": "ready",
+    "people": "ready"
+  },
+  "people": [
+    {
+      "id": "maya",
+      "name": "Maya Bauer",
+      "initials": "MB",
+      "avatarUrl": null
+    },
+    {
+      "id": "luis",
+      "name": "Luis Costa",
+      "initials": "LC",
+      "avatarUrl": null
+    }
+  ],
+  "attention": {
+    "items": [
+      {
+        "source": {
+          "kind": "calendar-conflict",
+          "id": "review-and-handoff"
+        },
+        "kind": "calendar",
+        "title": "Schedule overlap",
+        "description": "",
+        "projectId": "imaging",
+        "ownerId": null,
+        "requesterId": null,
+        "priority": null,
+        "dueDate": null,
+        "dueTime": null,
+        "waitingSince": null,
+        "conflict": {
+          "events": [
+            {
+              "id": "review",
+              "title": "Results review"
+            },
+            {
+              "id": "handoff",
+              "title": "Lab handoff"
+            }
+          ],
+          "assumedEnd": true
+        }
+      }
+    ],
+    "countsByKind": {
+      "overdue": null,
+      "followUp": null,
+      "calendar": 1,
+      "capture": null
+    }
+  },
+  "timeline": {
+    "items": [
+      {
+        "source": {
+          "kind": "calendar-event",
+          "id": "review"
+        },
+        "kind": "meeting",
+        "title": "Results review",
+        "description": "Review the microscopy run",
+        "date": "2026-03-28",
+        "time": "10:00",
+        "endTime": "10:45",
+        "location": "Imaging lab",
+        "projectId": "imaging",
+        "attendeeIds": [
+          "maya",
+          "luis"
+        ]
+      },
+      {
+        "source": {
+          "kind": "calendar-event",
+          "id": "handoff"
+        },
+        "kind": "meeting",
+        "title": "Lab handoff",
+        "description": "Review the microscopy run",
+        "date": "2026-03-28",
+        "time": "10:30",
+        "endTime": null,
+        "location": "Imaging lab",
+        "projectId": "imaging",
+        "attendeeIds": [
+          "maya",
+          "luis"
+        ]
+      }
+    ],
+    "nextDeadline": null,
+    "todayCount": null
+  },
+  "metrics": {
+    "openTasks": null,
+    "deadlinesNext7Days": null,
+    "openByPriority": null,
+    "openByAssignee": null
+  },
+  "activeProjects": {
+    "items": [
+      {
+        "id": "imaging",
+        "code": "IMG",
+        "name": "Imaging pilot",
+        "description": "Validate the microscopy workflow",
+        "discipline": "Imaging",
+        "status": "needs-attention",
+        "phase": "Review",
+        "dueDate": "2026-04-03",
+        "memberIds": [
+          "maya",
+          "luis"
+        ],
+        "openTasks": null,
+        "overdueTasks": null,
+        "nextMilestone": null
+      }
+    ],
+    "total": 1
+  }
+}
