@@ -1,5 +1,6 @@
-import { Dashboard } from "../components/dashboard/Dashboard";
+import { redirect } from "next/navigation";
 import { readDashboardPreview } from "../lib/dashboardPreview";
+import { overviewPath, workspaceHref } from "../lib/workspaceRoutes";
 
 export default async function HomePage({
   searchParams,
@@ -12,7 +13,5 @@ export default async function HomePage({
     typeof params.dashboard === "string"
       ? new URLSearchParams({ dashboard: params.dashboard }).toString()
       : "";
-  return (
-    <Dashboard initialPreview={readDashboardPreview(query, development)} />
-  );
+  redirect(workspaceHref(overviewPath, readDashboardPreview(query, development)));
 }

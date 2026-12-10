@@ -1,8 +1,8 @@
-import { useLocale } from "./LocaleProvider";
+import { useLocale } from "../providers/LocaleProvider";
 import type { AttentionItem, Project } from "../../types/dashboard";
 import { projectTaskCounts } from "../../lib/dashboardInsights";
-import { Icon } from "./Icon";
-import { AvatarGroup } from "./Primitives";
+import { Icon } from "../ui/Icon";
+import { AvatarGroup } from "../ui/Primitives";
 
 export function ActiveProjects({
   projects,

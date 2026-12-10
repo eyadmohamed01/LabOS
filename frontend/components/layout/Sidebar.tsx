@@ -1,27 +1,21 @@
-import type { Section } from "../../types/dashboard";
+import Link from "next/link";
+import type { DashboardPreview } from "../../lib/dashboardPreview";
+import { overviewPath, workspaceHref, workspaceNavigation } from "../../lib/workspaceRoutes";
+import type { Project, Section } from "../../types/dashboard";
 import { currentUserId, workspaceShortName } from "../../lib/dashboardData";
 import { getPerson } from "../../lib/dashboard";
-import { Icon } from "./Icon";
-import { Avatar } from "./Primitives";
-import { useLocale } from "./LocaleProvider";
-import type { Project } from "../../types/dashboard";
-
-const navigation: { id: Section; label: string }[] = [
-  { id: "overview", label: "Overview" },
-  { id: "projects", label: "Projects" },
-  { id: "tasks", label: "Tasks" },
-  { id: "calendar", label: "Calendar" },
-  { id: "people", label: "People" },
-  { id: "decisions", label: "Decisions" },
-  { id: "documents", label: "Documents" },
-];
+import { Icon } from "../ui/Icon";
+import { Avatar } from "../ui/Primitives";
+import { useLocale } from "../providers/LocaleProvider";
 
 export function Sidebar({
   open,
   attentionCount,
   onProject,
   onClose,
-  onOverview,
+  section,
+  preview,
+  onNavigate,
   projects,
   memberCount,
   firstUse = false,
@@ -30,7 +24,9 @@ export function Sidebar({
   attentionCount: number;
   onProject: (id: string) => void;
   onClose: () => void;
-  onOverview: () => void;
+  section?: Section;
+  preview: DashboardPreview;
+  onNavigate: (href: string) => void;
   projects: Project[];
   memberCount: number;
   firstUse?: boolean;
@@ -45,13 +41,10 @@ export function Sidebar({
       aria-modal={open ? true : undefined}
     >
       <div className="brand-row">
-        <a
-          href="#overview"
+        <Link
+          href={workspaceHref(overviewPath, preview)}
           className="brand"
-          onClick={(event) => {
-            event.preventDefault();
-            onOverview();
-          }}
+          onNavigate={() => onNavigate(overviewPath)}
           aria-label={t("LabOS overview")}
         >
           <span className="brand-mark" aria-hidden="true">
@@ -64,7 +57,7 @@ export function Sidebar({
             Lab<span className="brand-accent">OS</span>
             <span className="brand-period">.</span>
           </span>
-        </a>
+        </Link>
         <button
           className="icon-button mobile-close"
           onClick={onClose}
@@ -82,24 +75,38 @@ export function Sidebar({
       </div>
       <p className="sidebar-label">{t("WORKSPACE")}</p>
       <nav aria-label={t("Main navigation")}>
-        {navigation.map(({ id, label }) => (
-          <button
-            key={id}
-            className={`nav-item${id === "overview" ? " nav-active" : " nav-disabled"}`}
-            aria-current={id === "overview" ? "page" : undefined}
-            disabled={id !== "overview"}
-            title={
-              id !== "overview" ? t("Not available in this preview") : undefined
-            }
-            onClick={onOverview}
-          >
-            <Icon name={id} size={19} />
-            <span>{text(label)}</span>
-            {id === "tasks" && (
-              <span className="nav-count">{attentionCount}</span>
-            )}
-          </button>
-        ))}
+        {workspaceNavigation.map(({ id, label, href }) => {
+          const active = id === section;
+          if (!href)
+            return (
+              <button
+                key={id}
+                type="button"
+                className="nav-item nav-disabled"
+                title={t("Not available in this preview")}
+                disabled
+              >
+                <Icon name={id} size={19} />
+                <span>{t(label)}</span>
+              </button>
+            );
+
+          return (
+            <Link
+              key={id}
+              href={workspaceHref(href, preview)}
+              className={`nav-item${active ? " nav-active" : ""}`}
+              aria-current={active ? "page" : undefined}
+              onNavigate={() => onNavigate(href)}
+            >
+              <Icon name={id} size={19} />
+              <span>{t(label)}</span>
+              {id === "tasks" && (
+                <span className="nav-count">{attentionCount}</span>
+              )}
+            </Link>
+          );
+        })}
       </nav>
       <div className="sidebar-project-heading">
         <p className="sidebar-label">{t("YOUR PROJECTS")}</p>

@@ -3,8 +3,8 @@ import type { TranslationKey } from "../../lib/i18n";
 import { AttentionPanel } from "./AttentionPanel";
 import { TimelinePanel } from "./TimelinePanel";
 import { WorkMetrics } from "./WorkMetrics";
-import { Icon, type IconName } from "./Icon";
-import { useLocale } from "./LocaleProvider";
+import { Icon, type IconName } from "../ui/Icon";
+import { useLocale } from "../providers/LocaleProvider";
 
 function FirstUsePanel({
   id,

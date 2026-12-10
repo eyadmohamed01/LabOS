@@ -1,0 +1,127 @@
+.panel {
+  width: var(--capture-width, 100%);
+  height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: var(--surface);
+  border-inline-start: 1px solid var(--border);
+  scrollbar-width: thin;
+}
+
+.heading {
+  min-height: 65px;
+  padding: 14px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.heading h2 {
+  font-size: 1.1875rem;
+  font-weight: 600;
+  letter-spacing: -0.35px;
+}
+
+.form {
+  display: grid;
+  gap: 17px;
+  padding: 20px 22px;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.field label {
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 10px;
+  color: var(--text);
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.field input::placeholder {
+  color: var(--muted);
+}
+
+.field input:focus,
+.field select:focus {
+  outline: 2px solid var(--violet);
+  outline-offset: 1px;
+  background: var(--surface);
+}
+
+.field select:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.actions {
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 11px;
+}
+
+.actions .discard {
+  padding: 8px 4px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  text-align: left;
+}
+
+.discard:hover:enabled {
+  color: var(--violet-ink);
+  text-decoration: underline;
+}
+
+.discard:disabled {
+  opacity: 0.65;
+}
+
+.success,
+.error {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.success {
+  color: var(--violet-ink);
+}
+
+.error {
+  color: light-dark(#a03049, #f1a9b5);
+}
+
+@media (width < 1000px) {
+  .panel {
+    width: 100%;
+    border-inline-start: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .field input,
+  .field select {
+    transition: none;
+  }
+}
