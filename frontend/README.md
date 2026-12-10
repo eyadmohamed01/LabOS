@@ -61,6 +61,10 @@ The empty workspace supplies no projects or events to the sidebar, capture field
 
 Each preview keeps its own captures and completions. The preview query follows workspace navigation. Switching preview closes overlays and keeps a separate capture draft for each preview. Refreshing clears both sessions. Themes and EN/DE translations apply to both views. Zero-data charts are omitted from the first-use view.
 
+## Authentication
+
+The guest pages live under `app/(auth)/` (a route group, so the URLs stay `/login` and `/register`), outside the workspace shell. They call the FastAPI `/api/auth` endpoints via `resolveApiBaseUrl()`. `AuthProvider` (mounted once in the root layout) holds the session and persists tokens; `RequireAuth` guards the workspace routes and `RedirectIfAuthenticated` keeps a signed-in user out of the guest pages. `useApiClient` attaches the bearer token to protected `/api` calls. Password recovery (`/forgot-password`) is not implemented yet.
+
 ## Local checks
 
 From `frontend/`, with Node.js and the locked dependencies installed:
