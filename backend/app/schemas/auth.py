@@ -25,7 +25,7 @@ class AuthSession(BaseModel):
     refresh_token: str
     token_type: str
     expires_in: int
-    expires_at: int | None = None
+    expires_at: int
     user: AuthUser
 
 

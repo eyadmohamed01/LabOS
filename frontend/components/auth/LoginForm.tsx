@@ -35,7 +35,7 @@ export function LoginForm() {
     setSubmitting(true);
     try {
       const session = await login({ email: trimmedEmail, password });
-      applySession(session);
+      await applySession(session);
       router.replace(overviewPath);
     } catch (caught) {
       // The API returns 400 "Invalid login credentials" for a wrong password,

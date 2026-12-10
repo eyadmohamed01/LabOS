@@ -275,7 +275,7 @@ def test_upstream_failure_is_a_bad_gateway(monkeypatch) -> None:
         json={"email": "ada@lab.test", "password": "secret12"},
     )
     assert response.status_code == 502
-    assert response.json()["detail"] == "internal"
+    assert response.json() == {"code": "auth_unavailable", "detail": "Authentication service is unavailable"}
 
 
 def _configure(monkeypatch) -> None:
@@ -350,3 +350,19 @@ def _session_payload() -> dict:
         "expires_at": 1_700_000_000,
         "user": {"id": "user-1", "email": "ada@lab.test"},
     }
+
+
+def test_auth_validation_redacts_credentials_from_errors_and_logs(caplog) -> None:
+    submitted = {
+        "/api/auth/register": {"email": "example@example.com", "password": "a!B3"},
+        "/api/auth/login": {"email": "example@example.com", "password": "private-" * 20},
+        "/api/auth/refresh": {"refresh_token": "private-refresh-" * 300},
+    }
+    for path, body in submitted.items():
+        response = client.post(path, json=body)
+        assert response.status_code == 422
+        assert response.json()["code"] in {"weak_password", "invalid_auth_request"}
+        assert all("input" not in issue for issue in response.json()["detail"])
+        for value in body.values():
+            assert value not in response.text
+            assert value not in caplog.text

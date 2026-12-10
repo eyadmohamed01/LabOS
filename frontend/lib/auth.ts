@@ -12,7 +12,7 @@ import type {
 export class AuthError extends Error {
   readonly status: number;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, readonly code?: string) {
     super(message);
     this.name = "AuthError";
     this.status = status;
@@ -25,19 +25,18 @@ function authUrl(path: string): string {
 }
 
 // FastAPI returns errors as { detail: string } or { detail: [{ msg }] } (422).
-async function readErrorMessage(response: Response): Promise<string> {
+async function readAuthError(response: Response): Promise<AuthError> {
+  const fallback = "Something went wrong. Please try again.";
   try {
-    const body = (await response.json()) as {
-      detail?: string | { msg?: string }[];
-    };
-    if (typeof body.detail === "string") return body.detail;
-    if (Array.isArray(body.detail) && body.detail[0]?.msg) {
-      return body.detail[0].msg as string;
-    }
+    const body = (await response.json()) as { detail?: unknown; code?: unknown };
+    return new AuthError(
+      typeof body.detail === "string" ? body.detail : fallback,
+      response.status,
+      typeof body.code === "string" ? body.code : undefined,
+    );
   } catch {
-    /* Fall through to a generic message when the body is not JSON. */
+    return new AuthError(fallback, response.status);
   }
-  return "Something went wrong. Please try again.";
 }
 
 interface RequestOptions {
@@ -69,7 +68,7 @@ async function authRequest<T>(
   }
 
   if (!response.ok) {
-    throw new AuthError(await readErrorMessage(response), response.status);
+    throw await readAuthError(response);
   }
 
   // 204 No Content (logout) has no body to parse.

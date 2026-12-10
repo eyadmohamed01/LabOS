@@ -4,6 +4,8 @@ LabOS keeps its own REST API. These functions only create, refresh, and
 revoke Auth sessions. They do not read or write database rows.
 """
 
+from time import time
+
 import httpx
 
 from app.core.config import settings
@@ -11,9 +13,10 @@ from app.schemas.auth import AuthSession, AuthUser, RegisterResponse
 
 
 class SupabaseAuthError(Exception):
-    def __init__(self, status_code: int, message: str):
+    def __init__(self, status_code: int, message: str, provider_code: str | None = None):
         self.status_code = status_code
         self.message = message
+        self.provider_code = provider_code
         super().__init__(message)
 
 
@@ -107,25 +110,12 @@ def _configuration() -> tuple[str, str]:
 
 def _error_from(response: httpx.Response) -> SupabaseAuthError:
     status_code = response.status_code if response.status_code < 500 else 502
-    return SupabaseAuthError(status_code, _error_message(response))
-
-
-def _error_message(response: httpx.Response) -> str:
     try:
-        payload = response.json()
+        body = response.json()
     except ValueError:
-        return "Supabase auth request failed"
-    if not isinstance(payload, dict):
-        return "Supabase auth request failed"
-    weak_password = payload.get("weak_password")
-    if isinstance(weak_password, dict):
-        message = weak_password.get("message") or payload.get("msg")
-        if isinstance(message, str) and message.strip():
-            return message.strip()
-    message = payload.get("error_description") or payload.get("msg")
-    if isinstance(message, str) and message.strip():
-        return message.strip()
-    return "Supabase auth request failed"
+        body = None
+    code = body.get("error_code") or body.get("code") if isinstance(body, dict) else None
+    return SupabaseAuthError(status_code, "Supabase Auth rejected the request", code if isinstance(code, str) else None)
 
 
 def _json_object(response: httpx.Response) -> dict:
@@ -148,11 +138,11 @@ def _session_from(payload: dict) -> AuthSession:
     if not _has_session(payload):
         raise SupabaseAuthError(502, "Supabase auth returned an incomplete session")
     expires_in = payload.get("expires_in")
-    if isinstance(expires_in, bool) or not isinstance(expires_in, int):
+    if isinstance(expires_in, bool) or not isinstance(expires_in, int) or expires_in <= 0:
         raise SupabaseAuthError(502, "Supabase auth returned an incomplete session")
     expires_at = payload.get("expires_at")
-    if isinstance(expires_at, bool) or not isinstance(expires_at, int):
-        expires_at = None
+    if isinstance(expires_at, bool) or not isinstance(expires_at, int) or expires_at <= 0:
+        expires_at = int(time()) + expires_in
     token_type = payload.get("token_type")
     return AuthSession(
         access_token=payload["access_token"],

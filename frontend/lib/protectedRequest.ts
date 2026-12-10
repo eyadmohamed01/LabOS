@@ -34,7 +34,7 @@ export interface ProtectedRequestAuth {
   ownsActiveSession: (
     handle: Pick<TokenHandle, "sessionId"> | null | undefined,
   ) => boolean;
-  signOut: () => Promise<void>;
+  signOut: (forSession?: Pick<TokenHandle, "sessionId" | "revision">) => Promise<void>;
 }
 
 // Everything runProtectedRequest needs from its environment. Passed in so the
@@ -71,7 +71,9 @@ export async function runProtectedRequest(
   // Run the expiry check BEFORE dispatch: getAccessToken refreshes a
   // near-expiry token up front, so the request usually goes out with a valid
   // token rather than relying on the 401 path (finding 07).
-  const freshToken = await auth.getAccessToken();
+  const initial = auth.peekToken();
+  if (!initial) throw new ApiClientError("No active session for a protected request.");
+  const freshToken = await auth.getAccessToken({ forSession: initial });
   if (!freshToken) {
     throw new ApiClientError("No active session for a protected request.");
   }
@@ -81,7 +83,7 @@ export async function runProtectedRequest(
   // touching tokens or signing anyone out. A new sign-in or account swap
   // mid-flight changes the id, and any work bound to the old id stops.
   const sent = auth.peekToken();
-  if (!sent) {
+  if (!sent || sent.sessionId !== initial.sessionId || !auth.ownsActiveSession(sent)) {
     throw new ApiClientError("No active session for a protected request.");
   }
   let response = await send(url, sent.token);
@@ -119,10 +121,13 @@ export async function runProtectedRequest(
     // failed is still the live one: the session is no longer valid, so return
     // the user to a guest state. If ownership moved on, leave the new session
     // untouched.
-    if (response.status === 401 && auth.ownsActiveSession(sent)) {
-      await auth.signOut();
+    if (fresh && response.status === 401 && auth.ownsActiveSession(sent)) {
+      await auth.signOut(sent);
     }
   }
 
+  if (response.ok && !auth.ownsActiveSession(sent)) {
+    throw new ApiClientError("The session changed while the request was in progress.");
+  }
   return response;
 }

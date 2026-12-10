@@ -56,12 +56,12 @@ export function RegisterForm() {
         return;
       }
       // Confirmation disabled: the response already carries a usable session.
-      applySession(result.session);
+      await applySession(result.session);
       router.replace(overviewPath);
     } catch (caught) {
-      if (caught instanceof AuthError && caught.status === 422) {
+      if (caught instanceof AuthError && caught.code === "weak_password") {
         setError(t("Password must be at least 6 characters."));
-      } else if (caught instanceof AuthError && caught.status === 400) {
+      } else if (caught instanceof AuthError && caught.code === "email_in_use") {
         setError(t("This email is already registered."));
       } else if (caught instanceof AuthError && caught.status === 0) {
         setError(t("Cannot reach the server. Check your connection."));
