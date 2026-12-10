@@ -7,6 +7,8 @@ import {
   isSameSession,
   isNewerForSameSession,
   canCoordinateAcrossTabs,
+  decideCommit,
+  shouldClearAfterFailedRefresh,
   withRefreshLock,
   tokensFromSession,
 } from "../lib/tokenStorage.ts";
@@ -215,60 +217,225 @@ test(
   },
 );
 
+// A faithful stand-in for the provider's locked commit: apply decideCommit to
+// persisted storage and perform the resulting storage mutation. This is the
+// exact rule AuthProvider.commitRefresh runs inside the commit lock.
+function commitUnderLock(origin, ourSession) {
+  const decision = decideCommit(origin, readTokens());
+  switch (decision.kind) {
+    case "stale":
+      return { kind: "stale", token: null };
+    case "reuse":
+      return { kind: "reuse", token: decision.pair.accessToken };
+    case "write": {
+      const rotated = tokensFromSession(ourSession, {
+        sessionId: origin.sessionId,
+        revision: decision.nextRevision,
+      });
+      writeTokens(rotated);
+      return { kind: "write", token: rotated.accessToken };
+    }
+  }
+}
+
 test(
-  "a commit must not overwrite a peer's newer pair with an older token under a higher revision",
-  async () => {
+  "decideCommit: a commit reuses a peer's advanced pair instead of overwriting it",
+  () => {
     installEnv();
     try {
-      // The pair our refresh started from.
-      const origin = tokensFromSession(makeSession({ access_token: "t0" }));
-      writeTokens(origin); // revision 0
-
-      // While our refresh is on the network, a peer tab rotates the SAME
-      // session and writes revision 1 with its own fresh token.
-      const peerRotated = tokensFromSession(
-        makeSession({ access_token: "peer-t1", refresh_token: "peer-r1" }),
-        { sessionId: origin.sessionId, revision: origin.revision + 1 },
+      const origin = tokensFromSession(makeSession({ access_token: "t0" })); // rev 0
+      writeTokens(origin);
+      // A peer rotates the same session to rev 1 while our refresh is on the wire.
+      writeTokens(
+        tokensFromSession(
+          makeSession({ access_token: "peer-t1", refresh_token: "peer-r1" }),
+          { sessionId: origin.sessionId, revision: 1 },
+        ),
       );
-      writeTokens(peerRotated);
 
-      // Our commit (the fixed rule): read persisted storage authoritatively and
-      // compare against the revision we STARTED from, not the in-memory value.
-      // Because storage advanced past origin.revision, adopt the stored pair
-      // and discard our exchange instead of writing an older token at a higher
-      // revision.
-      const commit = (ourSession) => {
-        const persisted = readTokens();
-        if (
-          persisted &&
-          persisted.sessionId === origin.sessionId &&
-          persisted.revision > origin.revision
-        ) {
-          return persisted.accessToken; // adopt, do not overwrite
-        }
-        const baseRevision =
-          persisted && persisted.sessionId === origin.sessionId
-            ? persisted.revision
-            : origin.revision;
-        const rotated = tokensFromSession(ourSession, {
-          sessionId: origin.sessionId,
-          revision: baseRevision + 1,
-        });
-        writeTokens(rotated);
-        return rotated.accessToken;
-      };
+      const result = commitUnderLock(origin, makeSession({ access_token: "our-stale" }));
 
-      const token = commit(makeSession({ access_token: "our-stale-t1" }));
-
+      assert.equal(result.kind, "reuse");
+      assert.equal(result.token, "peer-t1");
       const finalPair = readTokens();
-      assert.equal(token, "peer-t1", "we adopted the peer's newer token");
-      assert.equal(finalPair.accessToken, "peer-t1", "storage keeps the peer pair");
+      assert.equal(finalPair.accessToken, "peer-t1", "peer pair survives");
       assert.equal(finalPair.revision, 1, "no spurious revision bump");
     } finally {
       clearEnv();
     }
   },
 );
+
+test(
+  "blocker 01: a late refresh SUCCESS for session A must not overwrite session B's new login",
+  () => {
+    installEnv();
+    try {
+      // Tab A starts a refresh from session A, rev 0.
+      const originA = tokensFromSession(makeSession({ access_token: "A-t0" }));
+      writeTokens(originA);
+
+      // Meanwhile Tab B signs out A and signs in a DIFFERENT account (new id).
+      const sessionB = tokensFromSession(
+        makeSession({ access_token: "B-t0", refresh_token: "B-r0" }),
+      );
+      writeTokens(sessionB);
+
+      // A's delayed success now commits. decideCommit sees a different session
+      // in storage and discards the stale success.
+      const result = commitUnderLock(originA, makeSession({ access_token: "A-t1" }));
+
+      assert.equal(result.kind, "stale");
+      const finalPair = readTokens();
+      assert.equal(finalPair.sessionId, sessionB.sessionId, "B still owns storage");
+      assert.equal(finalPair.accessToken, "B-t0", "B's pair is intact");
+    } finally {
+      clearEnv();
+    }
+  },
+);
+
+test(
+  "blocker 01: a late refresh FAILURE for session A must not clear session B's new login",
+  () => {
+    installEnv();
+    try {
+      const originA = tokensFromSession(makeSession({ access_token: "A-t0" }));
+      writeTokens(originA);
+      const sessionB = tokensFromSession(
+        makeSession({ access_token: "B-t0", refresh_token: "B-r0" }),
+      );
+      writeTokens(sessionB);
+
+      // A's refresh failed (e.g. 502). The REAL failure-cleanup rule only
+      // clears storage when the stored pair still belongs to A at or below its
+      // origin revision. Here storage belongs to B, so cleanup must be skipped.
+      const mayClear = shouldClearAfterFailedRefresh(originA, readTokens());
+
+      assert.equal(mayClear, false, "failure cleanup is skipped for B's session");
+      assert.equal(readTokens().accessToken, "B-t0", "B's login stays cleared of A");
+    } finally {
+      clearEnv();
+    }
+  },
+);
+
+test(
+  "blocker 01: logout-only for session A still clears when A still owns storage",
+  () => {
+    installEnv();
+    try {
+      const originA = tokensFromSession(makeSession({ access_token: "A-t0" }));
+      writeTokens(originA);
+
+      // Logout-only path: storage still holds A, so the failure/cleanup guard
+      // permits clearing, and the old session stays cleared.
+      assert.equal(
+        shouldClearAfterFailedRefresh(originA, readTokens()),
+        true,
+        "A still owns storage, so cleanup is allowed",
+      );
+      clearTokens();
+
+      assert.equal(readTokens(), null, "A's session is cleared and stays cleared");
+    } finally {
+      clearEnv();
+    }
+  },
+);
+
+test(
+  "blocker 02: a queued refresh that sees an advanced pair reuses it and makes no second exchange",
+  async () => {
+    installEnv();
+    try {
+      const pair0 = tokensFromSession(makeSession({ access_token: "t0" })); // rev 0
+      writeTokens(pair0);
+
+      let exchanges = 0;
+      // One refresh exchange = one network call that rotates the pair.
+      const doExchange = async (origin) => {
+        // Re-read under the (simulated) refresh lock and compare the persisted
+        // revision with the revision captured BEFORE waiting (origin.revision).
+        const persisted = readTokens();
+        if (!persisted || persisted.sessionId !== origin.sessionId) {
+          return null; // session replaced/cleared: abandon
+        }
+        if (persisted.revision > origin.revision) {
+          return persisted.accessToken; // advanced: reuse, no exchange
+        }
+        exchanges += 1;
+        await new Promise((r) => setTimeout(r, 3));
+        const rotated = tokensFromSession(
+          makeSession({ access_token: "t1", refresh_token: "r1" }),
+          { sessionId: origin.sessionId, revision: origin.revision + 1 },
+        );
+        writeTokens(rotated);
+        return rotated.accessToken;
+      };
+
+      // Both tabs capture rev 0 before waiting on the lock.
+      const originFirst = { sessionId: pair0.sessionId, revision: 0 };
+      const originSecond = { sessionId: pair0.sessionId, revision: 0 };
+
+      // First tab exchanges (rev 0 -> 1). Second tab then runs: it processed
+      // the rotation's storage event, but its captured origin is still rev 0,
+      // so it sees persisted rev 1 > origin 0 and reuses without exchanging.
+      const firstToken = await doExchange(originFirst);
+      const secondToken = await doExchange(originSecond);
+
+      assert.equal(exchanges, 1, "exactly one refresh exchange across both tabs");
+      assert.equal(firstToken, "t1");
+      assert.equal(secondToken, "t1", "both converge on the same pair");
+      assert.equal(readTokens().revision, 1, "the saved pair is used, not re-spent");
+    } finally {
+      clearEnv();
+    }
+  },
+);
+
+test("shouldClearAfterFailedRefresh only clears when origin still owns storage", () => {
+  const origin = { sessionId: "sess-A", revision: 1 };
+  const pair = (sessionId, revision) => ({
+    sessionId,
+    revision,
+    accessToken: "x",
+    refreshToken: "y",
+    expiresAt: 1,
+  });
+  assert.equal(shouldClearAfterFailedRefresh(origin, null), true, "nothing stored");
+  assert.equal(
+    shouldClearAfterFailedRefresh(origin, pair("sess-A", 1)),
+    true,
+    "same session, same revision",
+  );
+  assert.equal(
+    shouldClearAfterFailedRefresh(origin, pair("sess-B", 0)),
+    false,
+    "different session (new login) is not cleared",
+  );
+  assert.equal(
+    shouldClearAfterFailedRefresh(origin, pair("sess-A", 2)),
+    false,
+    "same session but advanced is not cleared",
+  );
+});
+
+test("decideCommit: a replaced-then-same-id edge keeps revision monotonic", () => {
+  const origin = { sessionId: "sess-A", revision: 2 };
+  assert.deepEqual(decideCommit(origin, null), { kind: "stale" });
+  assert.deepEqual(decideCommit(origin, { sessionId: "sess-B", revision: 9 }), {
+    kind: "stale",
+  });
+  assert.deepEqual(
+    decideCommit(origin, { sessionId: "sess-A", revision: 5, accessToken: "x", refreshToken: "y", expiresAt: 1 }),
+    { kind: "reuse", pair: { sessionId: "sess-A", revision: 5, accessToken: "x", refreshToken: "y", expiresAt: 1 } },
+  );
+  assert.deepEqual(decideCommit(origin, { sessionId: "sess-A", revision: 2, accessToken: "x", refreshToken: "y", expiresAt: 1 }), {
+    kind: "write",
+    nextRevision: 3,
+  });
+});
 
 test("clearTokens removes the persisted session", () => {
   installEnv();

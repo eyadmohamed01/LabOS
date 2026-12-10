@@ -20,9 +20,11 @@ import {
 import {
   canCoordinateAcrossTabs,
   clearTokens,
+  decideCommit,
   isNewerForSameSession,
   isSameSession,
   readTokens,
+  shouldClearAfterFailedRefresh,
   subscribeToTokenChanges,
   tokensFromSession,
   withCommitLock,
@@ -118,15 +120,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // Clear the persisted tokens under the shared commit lock, but ONLY if what
+  // is actually stored still belongs to `origin` (the session being ended). A
+  // late logout/502 cleanup for session A must not wipe session B's fresh login
+  // written by a peer tab while A's network call was in flight (blocker 01).
+  // The in-memory guest transition has already happened; this just avoids
+  // clobbering storage that now belongs to someone else.
+  const clearStoredSessionIfOwned = useCallback(
+    (origin: Pick<StoredTokens, "sessionId">): Promise<void> =>
+      withCommitLock(async () => {
+        const persisted = readTokens();
+        // Nothing stored, or storage already advanced to a different session:
+        // the stored pair is not ours to clear.
+        if (persisted && !isSameSession(origin, persisted)) return;
+        // Only mutate the in-memory ref if it still reflects this session, so a
+        // newer adopted pair is not dropped.
+        if (isSameSession(origin, tokensRef.current)) {
+          tokensRef.current = null;
+        }
+        clearTokens();
+      }),
+    [],
+  );
+
   // End the current session locally and advance the generation so any in-flight
-  // refresh/verify tied to it is ignored when it resolves.
-  const clearSession = useCallback(() => {
+  // refresh/verify tied to it is ignored when it resolves. Storage is cleared
+  // under the commit lock, guarded by session ownership, so this never erases a
+  // newer login adopted from a peer tab (blocker 01). Returns the session id
+  // that was ended, or null if there was none, so callers (logout) can target
+  // their storage cleanup at that specific session.
+  const clearSession = useCallback((): string | null => {
+    const ending = tokensRef.current?.sessionId ?? null;
     generationRef.current += 1;
     refreshPromiseRef.current = null;
-    setTokens(null);
+    tokensRef.current = null;
     setUser(null);
     setStatus("unauthenticated");
-  }, [setTokens]);
+    if (ending) {
+      void clearStoredSessionIfOwned({ sessionId: ending });
+    } else {
+      // No session to target: still make sure nothing stale lingers in storage.
+      clearTokens();
+    }
+    return ending;
+  }, [clearStoredSessionIfOwned]);
 
   // Whether a handle still identifies the session this tab currently holds.
   const ownsActiveSession = useCallback(
@@ -146,40 +183,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       generation: number,
     ): Promise<string | null> =>
       withCommitLock(async () => {
-        // The session ended or changed in this tab while the refresh was in
-        // flight: drop the result without touching storage or identity.
+        // A same-tab sign-in/logout that happened while our refresh was in
+        // flight advances the generation synchronously. Discard our result
+        // before touching storage, so a late commit for the old session can
+        // never overwrite a fresh login made in THIS tab (blocker 01,
+        // same-tab re-login). Cross-tab changes are additionally caught by
+        // decideCommit reading the peer's session from storage below.
         if (generation !== generationRef.current) return null;
-        const current = tokensRef.current;
-        if (!isSameSession(origin, current)) return null;
 
-        // Persisted storage is authoritative for revision ordering. A peer tab
-        // (or this tab's cross-tab subscriber, which adopts a newer pair into
-        // tokensRef without a generation bump) may have advanced the revision
-        // while our refresh was on the network. Compare our result against what
-        // is actually stored, not against the possibly-stale `current`, so we
-        // never write an older token under a higher revision number.
-        const persisted = readTokens();
-        if (isSameSession(origin, persisted) && persisted!.revision > origin.revision) {
-          // Someone already rotated this session past the pair we started from.
-          // Adopt the stored pair and discard our now-superseded exchange.
-          setTokens(persisted!);
-          return persisted!.accessToken;
+        // Persisted storage is the single source of truth inside the lock. The
+        // in-tab tokensRef can lag a peer change whose storage notification has
+        // not been delivered yet, so ownership is decided by decideCommit
+        // against what is actually stored, compared with the `origin` pair this
+        // refresh started from (captured BEFORE waiting).
+        const decision = decideCommit(origin, readTokens());
+        switch (decision.kind) {
+          case "stale":
+            // Session disappeared (peer logout) or changed account: discard the
+            // success so a late refresh for session A cannot overwrite session
+            // B's login (blocker 01, success case).
+            return null;
+          case "reuse":
+            // Session advanced past our pair (a peer, or this tab's subscriber,
+            // already rotated): adopt the stored pair instead of writing an
+            // older token under a higher revision (blocker 02).
+            tokensRef.current = decision.pair;
+            return decision.pair.accessToken;
+          case "write": {
+            // We hold the newest pair for a session that still owns storage.
+            const rotated = tokensFromSession(session, {
+              sessionId: origin.sessionId,
+              revision: decision.nextRevision,
+            });
+            setTokens(rotated);
+            setUser(session.user);
+            return rotated.accessToken;
+          }
         }
-
-        // We hold the newest pair. Keep the session id and advance the revision
-        // one beyond whatever is stored so peers can still order the pairs.
-        const baseRevision =
-          isSameSession(origin, persisted) &&
-          typeof persisted!.revision === "number"
-            ? persisted!.revision
-            : origin.revision;
-        const rotated = tokensFromSession(session, {
-          sessionId: origin.sessionId,
-          revision: baseRevision + 1,
-        });
-        setTokens(rotated);
-        setUser(session.user);
-        return rotated.accessToken;
       }),
     [setTokens],
   );
@@ -200,32 +240,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const promise = (async (): Promise<string | null> => {
         try {
           return await withRefreshLock(async () => {
-            // Under the lock, re-read storage: a peer tab may have refreshed
-            // the same session while we waited. Reuse its newer pair.
-            if (generation !== generationRef.current) return null;
-            const current = tokensRef.current;
-            if (!isSameSession(origin, current)) return null;
-
+            // Under the refresh lock, re-read persisted storage and compare its
+            // revision with `origin.revision` — the revision captured BEFORE we
+            // waited for the lock. A peer that refreshed while we waited (and
+            // whose storage event this tab may have already applied to
+            // tokensRef) will have advanced the stored revision past origin.
+            // Comparing against origin, not the possibly-updated tokensRef,
+            // stops us from spending a refresh token that was already rotated
+            // (blocker 02).
             const persisted = readTokens();
-            if (isNewerForSameSession(persisted, current)) {
-              return await withCommitLock(async () => {
-                if (generation !== generationRef.current) return null;
-                if (!isSameSession(origin, tokensRef.current)) return null;
-                setTokens(persisted!);
-                return persisted!.accessToken;
-              });
+
+            // Session was replaced or cleared while we waited: abandon it
+            // rather than exchange a token that no longer owns storage.
+            if (!isSameSession(origin, persisted)) return null;
+
+            // An advanced pair for the same session already exists: reuse it
+            // and make no network call at all.
+            if (persisted!.revision > origin.revision) {
+              tokensRef.current = persisted!;
+              return persisted!.accessToken;
             }
 
-            // Network wait stays OUTSIDE the commit lock.
-            const refreshToken = current!.refreshToken;
+            // We are the one tab allowed to exchange. The network wait stays
+            // OUTSIDE the commit lock; commitRefresh re-reads storage under the
+            // commit lock before writing.
+            const refreshToken = persisted!.refreshToken;
             const session = await refresh(refreshToken);
             return await commitRefresh(origin, session, generation);
           });
         } catch {
-          // Only clear if this refresh still belongs to the live session.
+          // A failed network refresh (e.g. 502). Only end the session if it is
+          // still this tab's live session AND storage still belongs to the pair
+          // we tried to refresh: a peer may have signed in a new account
+          // meanwhile, which this failure must not clear (blocker 01, failure
+          // case). shouldClearAfterFailedRefresh encodes the storage check;
+          // clearSession's own cleanup is additionally ownership-guarded under
+          // the commit lock.
           if (
             generation === generationRef.current &&
-            isSameSession(origin, tokensRef.current)
+            isSameSession(origin, tokensRef.current) &&
+            shouldClearAfterFailedRefresh(origin, readTokens())
           ) {
             clearSession();
           }
@@ -283,18 +337,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return current.accessToken;
       }
 
-      // When a forced refresh is needed but the browser cannot coordinate
-      // across tabs, refuse rather than risk a second concurrent exchange of a
-      // single-use refresh token. The caller surfaces a recoverable state.
-      if (force && !canCoordinateAcrossTabs()) {
-        return null;
-      }
-
       const now = Math.floor(Date.now() / 1000);
       const nearExpiry = now >= current.expiresAt - refreshSkewSeconds;
+
+      // A still-valid token needs no refresh regardless of coordination.
       if (!force && !nearExpiry) {
         return current.accessToken;
       }
+
+      // A refresh is needed (proactive near-expiry OR a forced post-401), but
+      // the browser has no Web Locks to coordinate one across tabs. Refuse the
+      // uncoordinated exchange rather than risk two tabs each spending the
+      // single-use refresh token (which the backend then rejects, blocker 02).
+      // Returning null keeps the state recoverable: verifySession surfaces the
+      // "error" status with a retry, instead of exchanging blindly.
+      if (!canCoordinateAcrossTabs()) {
+        return null;
+      }
+
       return runRefresh({
         sessionId: current.sessionId,
         revision: current.revision,
@@ -310,7 +370,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // id (tokensFromSession with no identity) so peers treat it as distinct.
       generationRef.current += 1;
       refreshPromiseRef.current = null;
-      setTokens(tokensFromSession(session));
+      const fresh = tokensFromSession(session);
+      // Persist SYNCHRONOUSLY. A sign-in is user-initiated and authoritative,
+      // so it must land in storage atomically with the generation bump — not be
+      // deferred behind an async lock turn, which would leave a window where a
+      // concurrent refresh commit for the OLD session (holding the commit lock
+      // first) reads stale storage, writes the old session back, and silently
+      // clobbers this login (blocker 01, same-tab re-login). The generation
+      // bump plus the new session id in storage make any such in-flight commit
+      // discard itself (generation mismatch, or decideCommit -> "stale").
+      setTokens(fresh);
       setUser(session.user);
       setStatus("authenticated");
     },
@@ -412,9 +481,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     const current = tokensRef.current;
-    // Capture the generation, then clear locally (which advances it) so a late
-    // refresh for this session cannot write credentials back after logout.
-    const generation = generationRef.current;
+    // Clear locally first (advances the generation and clears storage under the
+    // commit lock, guarded by session ownership so a peer's newer login is not
+    // wiped). The network revocation below runs OUTSIDE that lock.
     clearSession();
     if (!current) return;
     try {
@@ -436,9 +505,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // server until it expires on its own. The local tokens are already
       // cleared, so this device is signed out regardless.
     }
-    // Suppress unused-variable lint while documenting intent: the captured
-    // generation marks the session this logout revokes.
-    void generation;
   }, [clearSession]);
 
   const value = useMemo<AuthContextValue>(

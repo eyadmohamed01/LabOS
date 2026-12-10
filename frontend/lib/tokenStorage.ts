@@ -141,6 +141,55 @@ export function isNewerForSameSession(
   );
 }
 
+// The decision a session mutation reaches once it holds the commit lock and has
+// re-read persisted storage. `origin` is the pair the operation started from
+// (captured before any network wait); `persisted` is what storage holds now.
+//   - "stale": the session disappeared or changed — discard the result.
+//   - "reuse": the same session advanced past origin — adopt the stored pair.
+//   - "write": we hold the newest pair — write at persisted.revision + 1.
+export type CommitDecision =
+  | { kind: "stale" }
+  | { kind: "reuse"; pair: StoredTokens }
+  | { kind: "write"; nextRevision: number };
+
+// Decide what a refresh/sign-in commit should do against persisted storage.
+// Keeping this pure makes the race-sensitive ordering rule testable without a
+// browser and shared by every caller (blockers 01 and 02).
+export function decideCommit(
+  origin: Pick<StoredTokens, "sessionId" | "revision">,
+  persisted: StoredTokens | null,
+): CommitDecision {
+  // Session cleared (peer logout) or replaced (different account): our result
+  // is stale and must not touch storage.
+  if (!persisted || persisted.sessionId !== origin.sessionId) {
+    return { kind: "stale" };
+  }
+  // Same session already advanced past the pair we started from: a peer (or
+  // this tab's subscriber) rotated while we worked. Reuse the stored pair
+  // rather than exchange again or overwrite it.
+  if (persisted.revision > origin.revision) {
+    return { kind: "reuse", pair: persisted };
+  }
+  // We hold the newest pair: write one revision beyond what is stored.
+  return { kind: "write", nextRevision: persisted.revision + 1 };
+}
+
+// Whether a failed refresh for `origin` may clear persisted storage. Only when
+// storage still holds that same session at or below the revision the refresh
+// started from: a peer that signed in a new account (different id) or already
+// advanced the session (higher revision) owns storage now, and a stale failure
+// must not clear it (blocker 01, failure case).
+export function shouldClearAfterFailedRefresh(
+  origin: Pick<StoredTokens, "sessionId" | "revision">,
+  persisted: StoredTokens | null,
+): boolean {
+  if (!persisted) return true; // nothing (or already cleared): safe to clear
+  return (
+    persisted.sessionId === origin.sessionId &&
+    persisted.revision <= origin.revision
+  );
+}
+
 // Whether this browser can coordinate refresh across tabs. When false, callers
 // must avoid a blind second token exchange and surface a recoverable state
 // instead (finding 04, ownership).
