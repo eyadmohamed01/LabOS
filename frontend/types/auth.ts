@@ -31,10 +31,20 @@ export interface RegisterResult {
 
 // The client-side token bundle we persist. Kept separate from AuthSession so
 // storage does not depend on fields the app never reads back.
+//
+// `sessionId` is an opaque, origin-wide identity for one signed-in session. It
+// is minted fresh on every sign-in and never changes while that session lives,
+// so any tab or in-flight request can tell "the same session, newer tokens"
+// (a rotation) apart from "a different session" (a sign-out then sign-in, or an
+// account swap in a peer tab). `revision` advances by one on every token
+// rotation within a session and lets a caller holding an older pair detect that
+// a newer pair already exists for the same session.
 export interface StoredTokens {
   accessToken: string;
   refreshToken: string;
   expiresAt: number;
+  sessionId: string;
+  revision: number;
 }
 
 export interface AuthCredentials {
