@@ -13,6 +13,9 @@ export function TopBar({
   onOpenNavigation,
   onOpenSearch,
   onOpenNotifications,
+  captureOpen,
+  captureTriggerRef,
+  onToggleCapture,
 }: {
   pageTitle: string;
   menuRef: RefObject<HTMLButtonElement | null>;
@@ -21,6 +24,9 @@ export function TopBar({
   onOpenNavigation: () => void;
   onOpenSearch: () => void;
   onOpenNotifications: () => void;
+  captureOpen: boolean;
+  captureTriggerRef: RefObject<HTMLButtonElement | null>;
+  onToggleCapture: () => void;
 }) {
   const { locale, setLocale, t } = useLocale();
 
@@ -41,6 +47,21 @@ export function TopBar({
         <span>{pageTitle}</span>
       </div>
       <div className="topbar-controls">
+        <button
+          type="button"
+          className="capture-trigger"
+          ref={captureTriggerRef}
+          aria-label={t("Quick capture")}
+          aria-controls="quick-capture-panel"
+          aria-expanded={captureOpen}
+          aria-keyshortcuts="N"
+          title={t("Quick capture")}
+          onClick={onToggleCapture}
+        >
+          <Icon name="plus" size={16} />
+          <span>{t("Quick capture")}</span>
+          <kbd aria-hidden="true">N</kbd>
+        </button>
         <button
           className="search-trigger"
           onClick={onOpenSearch}
