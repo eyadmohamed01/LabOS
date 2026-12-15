@@ -25,7 +25,7 @@ In a second terminal, or after stopping the stack:
 make test
 ```
 
-The command builds the backend dev image if needed and runs pytest. Three tests should pass: health JSON, the OpenAPI path, and the docs page.
+The command builds the dev images if needed and runs the frontend tests and the backend pytest. All tests should pass, including the three backend tests for health JSON, the OpenAPI path, and the docs page. It also writes a test protocol to `docs/pages/testing/protocols/`; delete it if you only ran the command to verify the setup.
 
 ## Production shape
 
