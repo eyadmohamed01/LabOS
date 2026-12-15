@@ -16,5 +16,7 @@ docs/node_modules/
 docs/build/
 docs/.docusaurus/
 
+.test-results/
+
 *.log
 .DS_Store
