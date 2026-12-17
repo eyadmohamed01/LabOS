@@ -260,6 +260,45 @@ const german = {
   "Requested by": "Angefordert von",
   "Linked event": "Verknüpfter Termin",
   "No description.": "Keine Beschreibung.",
+  "Sign in": "Anmelden",
+  "Sign in to LabOS": "Bei LabOS anmelden",
+  "Welcome back": "Willkommen zurück",
+  "Operational workspace for university research groups.":
+    "Arbeitsbereich für universitäre Forschungsgruppen.",
+  Email: "E-Mail",
+  Password: "Passwort",
+  "you@university.edu": "sie@universitaet.edu",
+  "Signing in…": "Anmeldung läuft…",
+  "Enter your email and password.":
+    "Bitte E-Mail und Passwort eingeben.",
+  "Invalid email or password.": "E-Mail oder Passwort ist falsch.",
+  "Cannot reach the server. Check your connection.":
+    "Server nicht erreichbar. Bitte Verbindung prüfen.",
+  "Something went wrong. Please try again.":
+    "Etwas ist schiefgelaufen. Bitte erneut versuchen.",
+  "New to LabOS?": "Neu bei LabOS?",
+  "Create an account": "Konto erstellen",
+  "Create your LabOS account": "LabOS-Konto erstellen",
+  "Get started": "Erste Schritte",
+  "At least 6 characters": "Mindestens 6 Zeichen",
+  "Password must be at least 6 characters.":
+    "Das Passwort muss mindestens 6 Zeichen lang sein.",
+  "Creating account…": "Konto wird erstellt…",
+  "Check your inbox": "Prüfen Sie Ihr Postfach",
+  "We sent a confirmation link to {email}. Confirm your address, then sign in.":
+    "Wir haben einen Bestätigungslink an {email} gesendet. Bestätigen Sie Ihre Adresse und melden Sie sich dann an.",
+  "Go to sign in": "Zur Anmeldung",
+  "This email is already registered.":
+    "Diese E-Mail ist bereits registriert.",
+  "Already have an account?": "Schon ein Konto?",
+  "Loading…": "Wird geladen…",
+  "Sign out": "Abmelden",
+  "Signing out…": "Abmeldung läuft…",
+  "Signed in": "Angemeldet",
+  "Could not verify your session.":
+    "Ihre Sitzung konnte nicht überprüft werden.",
+  "Try again": "Erneut versuchen",
+  "Your account": "Ihr Konto",
 } as const;
 
 export type TranslationKey = keyof typeof german;

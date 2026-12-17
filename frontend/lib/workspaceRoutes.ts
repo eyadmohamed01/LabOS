@@ -5,6 +5,10 @@ import type { TranslationKey } from "./i18n";
 export const overviewPath = "/overview";
 export const tasksPath = "/tasks";
 
+// Guest (unauthenticated) routes. Register and forgot-password follow later.
+export const loginPath = "/login";
+export const registerPath = "/register";
+
 export const workspaceNavigation: {
   id: Section;
   label: TranslationKey;

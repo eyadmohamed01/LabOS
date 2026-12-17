@@ -7,6 +7,8 @@ import { getPerson } from "../../lib/dashboard";
 import { Icon } from "../ui/Icon";
 import { Avatar } from "../ui/Primitives";
 import { useLocale } from "../providers/LocaleProvider";
+import { useAuth } from "../providers/AuthProvider";
+import { SignOutButton } from "../auth/SignOutButton";
 
 export function Sidebar({
   open,
@@ -32,7 +34,19 @@ export function Sidebar({
   firstUse?: boolean;
 }) {
   const { t, text } = useLocale();
+  const { user } = useAuth();
   const currentUser = getPerson(currentUserId);
+  // Once a verified user is loaded, always show that account — never the sample
+  // person (blocker 08). The display name is the email when present, or a
+  // neutral label when the backend returned a null email. The sample identity
+  // is used only before any user has loaded (e.g. offline restore) or in the
+  // first-use preview. This only swaps display values; the surrounding
+  // first-use/mock structure is untouched.
+  const hasVerifiedUser = user !== null;
+  const accountLabel = user?.email ?? t("Your account");
+  const avatarInitial = user?.email
+    ? user.email.charAt(0).toUpperCase()
+    : "·";
   return (
     <aside
       className={`sidebar${open ? " sidebar-open" : ""}`}
@@ -140,15 +154,30 @@ export function Sidebar({
             <span className="avatar tone-violet" aria-label={t("Professor")}>
               P
             </span>
+          ) : hasVerifiedUser ? (
+            <span className="avatar tone-violet" aria-label={accountLabel}>
+              {avatarInitial}
+            </span>
           ) : (
             <Avatar personId={currentUserId} />
           )}
           <div>
-            <strong>{firstUse ? t("Professor") : currentUser?.name}</strong>
+            <strong>
+              {firstUse
+                ? t("Professor")
+                : hasVerifiedUser
+                  ? accountLabel
+                  : currentUser?.name}
+            </strong>
             <span>
-              {firstUse ? t("Your workspace") : text(currentUser?.role ?? "")}
+              {firstUse
+                ? t("Your workspace")
+                : hasVerifiedUser
+                  ? t("Signed in")
+                  : text(currentUser?.role ?? "")}
             </span>
           </div>
+          <SignOutButton />
         </div>
       </div>
     </aside>
