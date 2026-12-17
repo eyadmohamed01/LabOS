@@ -3,7 +3,7 @@
 DEV_COMPOSE := docker compose -f docker-compose.dev.yml
 PROD_COMPOSE := docker compose -f docker-compose.prod.yml
 
-.PHONY: help dev dev-wifi dev-down dev-logs build prod prod-down prod-logs test \
+.PHONY: help dev dev-wifi dev-down dev-logs build prod prod-down prod-logs test test-frontend test-backend \
 	docs-build docs-help
 
 help:
@@ -18,7 +18,9 @@ help:
 	@echo "  make prod         Start the production environment in the background"
 	@echo "  make prod-down    Stop the production environment"
 	@echo "  make prod-logs    Follow production logs"
-	@echo "  make test         Run backend tests"
+	@echo "  make test         Run all tests and write a test protocol to docs/pages/testing/protocols"
+	@echo "  make test-frontend Run frontend tests only"
+	@echo "  make test-backend  Run backend tests only"
 	@echo "  make help         Show this list"
 	@echo ""
 	@echo "Documentation"
@@ -60,6 +62,12 @@ prod-logs:
 	@$(PROD_COMPOSE) logs -f --tail 100
 
 test:
+	@bash scripts/test.sh
+
+test-frontend:
+	@$(DEV_COMPOSE) run --rm --build --no-deps --entrypoint sh frontend -c "node --test tests/*.test.mjs"
+
+test-backend:
 	@$(DEV_COMPOSE) run --rm --build --no-deps backend pytest
 
 docs-build:

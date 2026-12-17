@@ -27,10 +27,10 @@ Sign-in, sessions, and protecting a route are described in [Authentication](./au
 ## Tests
 
 ```bash
-make test
+make test-backend
 ```
 
-Pytest uses `backend/tests` and the development image, which installs `requirements-dev.txt`. The application stack does not need to be running. Add a test next to `tests/test_health.py` for every endpoint you add.
+Pytest uses `backend/tests` and the development image, which installs `requirements-dev.txt`. The application stack does not need to be running. Add a test next to `tests/test_health.py` for every endpoint you add. `make test` runs these tests together with the frontend tests and writes a [test protocol](../testing/overview.md).
 
 Run a single file when you are iterating:
 

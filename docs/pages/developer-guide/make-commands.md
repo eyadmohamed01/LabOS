@@ -18,7 +18,9 @@ Run these from the repository root. `make` and `make help` print the same list.
 | `make prod` | Build if needed and start the production stack in the background. |
 | `make prod-down` | Stop the production stack. |
 | `make prod-logs` | Follow frontend, backend, and Nginx logs. |
-| `make test` | Run backend pytest in a one-off container. |
+| `make test` | Run frontend and backend tests in one-off containers and write a [test protocol](../testing/overview.md). |
+| `make test-frontend` | Run only the frontend tests, without a protocol. |
+| `make test-backend` | Run only the backend pytest, without a protocol. |
 | `make help` | Print the command list. |
 
 `make dev` is the command for feature work. It does not rebuild the documentation.

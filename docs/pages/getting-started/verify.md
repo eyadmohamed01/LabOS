@@ -25,7 +25,7 @@ In a second terminal, or after stopping the stack:
 make test
 ```
 
-The command builds the backend dev image if needed and runs pytest. The health tests and the auth tests should pass. The auth tests do not create a user in Supabase.
+The command builds the dev images if needed and runs the frontend tests and the backend pytest. All tests should pass, including the backend health tests and the auth tests. The auth tests do not create a user in Supabase. It also writes a test protocol to `docs/pages/testing/protocols/`; delete it if you only ran the command to verify the setup.
 
 ## Production shape
 
