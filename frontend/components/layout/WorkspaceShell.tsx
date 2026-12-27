@@ -48,6 +48,8 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
     unresolvedCount,
     detail,
     closeDetail,
+    eventForm,
+    closeEventForm,
     openProject,
     captureRef,
     capture,
@@ -72,15 +74,17 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
     previousPath.current = pathname;
     setOverlay(null);
     closeDetail();
+    closeEventForm();
     const frame = requestAnimationFrame(() =>
       headingRef.current?.focus({ preventScroll: true }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [pathname, closeDetail]);
+  }, [pathname, closeDetail, closeEventForm]);
 
   function changePreview(next: DashboardPreview) {
     setOverlay(null);
     closeDetail();
+    closeEventForm();
     dismissNotice();
     const url = new URL(window.location.href);
     if (next === "empty") url.searchParams.set("dashboard", "empty");
@@ -147,7 +151,14 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
         (target.matches("input, textarea, select") || target.isContentEditable)
       )
         return;
-      if (event.ctrlKey || event.metaKey || event.altKey || overlay || detail)
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        overlay ||
+        detail ||
+        eventForm
+      )
         return;
       if (event.key === "/") {
         event.preventDefault();
@@ -160,7 +171,15 @@ function WorkspaceFrame({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [overlay, detail, navigationOpen, closeNavigation, captureRef, focusCapture]);
+  }, [
+    overlay,
+    detail,
+    eventForm,
+    navigationOpen,
+    closeNavigation,
+    captureRef,
+    focusCapture,
+  ]);
 
   return (
     <div className="app-shell">
