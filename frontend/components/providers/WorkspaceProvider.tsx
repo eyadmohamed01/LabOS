@@ -9,7 +9,6 @@ import {
   useRef,
   useState,
   type ReactNode,
-  type RefObject,
 } from "react";
 import { flushSync } from "react-dom";
 import { createCaptureId } from "../../lib/captureId";
@@ -78,8 +77,7 @@ interface WorkspaceContextValue {
   /** Shows a message in the toast area. */
   announce: (message: string) => void;
   unresolvedCount: number;
-  captureRef: RefObject<HTMLInputElement | null>;
-  capture: (title: string, projectId?: string) => void;
+  capture: (title: string, projectId?: string) => void | Promise<void>;
   focusCapture: () => void;
   detail: ItemDetail | null;
   openDetail: (detail: ItemDetail) => void;
@@ -106,9 +104,11 @@ function spanText(
 
 export function WorkspaceProvider({
   preview,
+  onFocusCapture,
   children,
 }: {
   preview: DashboardPreview;
+  onFocusCapture: () => void;
   children: ReactNode;
 }) {
   const { locale, t, formatDate } = useLocale();
@@ -129,7 +129,6 @@ export function WorkspaceProvider({
   );
   const [detail, setDetail] = useState<ItemDetail | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const captureRef = useRef<HTMLInputElement>(null);
   const resolvingIds = useRef(new Set<string>());
 
   const firstUse = preview === "empty";
@@ -194,10 +193,6 @@ export function WorkspaceProvider({
     const timeout = window.setTimeout(() => setNotice(null), 7000);
     return () => window.clearTimeout(timeout);
   }, [notice]);
-
-  function focusCapture() {
-    captureRef.current?.focus();
-  }
 
   function openProject(id: string) {
     const project = getProject(id);
@@ -474,9 +469,8 @@ export function WorkspaceProvider({
         mergeEvents,
         announce: (message) => setNotice({ message }),
         unresolvedCount,
-        captureRef,
         capture,
-        focusCapture,
+        focusCapture: onFocusCapture,
         detail,
         openDetail: setDetail,
         closeDetail,

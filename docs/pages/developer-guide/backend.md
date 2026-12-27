@@ -22,13 +22,15 @@ Keep the HTTP function small. Read and validate input with a schema, call a serv
 
 `app/core/database.py` is the place to create a SQLAlchemy engine. Nothing calls it during startup, so the API runs without PostgreSQL.
 
+Sign-in, sessions, and protecting a route are described in [Authentication](./authentication.md). Auth calls Supabase Auth and leaves LabOS data on this API.
+
 ## Tests
 
 ```bash
-make test
+make test-backend
 ```
 
-Pytest uses `backend/tests` and the development image, which installs `requirements-dev.txt`. The application stack does not need to be running. Add a test next to `tests/test_health.py` for every endpoint you add.
+Pytest uses `backend/tests` and the development image, which installs `requirements-dev.txt`. The application stack does not need to be running. Add a test next to `tests/test_health.py` for every endpoint you add. `make test` runs these tests together with the frontend tests and writes a [test protocol](../testing/overview.md).
 
 Run a single file when you are iterating:
 

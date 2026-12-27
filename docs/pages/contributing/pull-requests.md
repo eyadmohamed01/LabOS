@@ -8,7 +8,7 @@ Open a pull request into `main` when the branch is ready for someone else to rea
 
 ## Before you open it
 
-- The branch builds with the command that matches the change: `make dev` for application work, `make test` when the backend changed, `make docs-build` when the documentation changed.
+- The branch builds with the command that matches the change: `make dev` for application work, `make test` when the frontend or backend changed (commit the test protocol it writes), `make docs-build` when the documentation changed.
 - `.env` is not part of the diff.
 - New environment variables are in `.env.example` and in the docs.
 - The pull request description says what changed, why, and how to test it.
