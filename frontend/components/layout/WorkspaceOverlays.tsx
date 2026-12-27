@@ -4,6 +4,7 @@ import { attentionDetail } from "../../lib/dashboard";
 import type { ItemDetail } from "../../types/dashboard";
 import { useLocale } from "../providers/LocaleProvider";
 import { useWorkspace } from "../providers/WorkspaceProvider";
+import { EventDialog } from "../calendar/EventDialog";
 import { SearchDialog } from "../search/SearchDialog";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
@@ -24,6 +25,13 @@ export function WorkspaceOverlays({
     schedule,
     tasks,
     unresolvedCount,
+    sessionUserId,
+    workspacePeople,
+    eventForm,
+    openEventForm,
+    closeEventForm,
+    saveEvent,
+    deleteEvent,
     detail,
     openDetail,
     closeDetail,
@@ -100,6 +108,19 @@ export function WorkspaceOverlays({
               </div>
             ))}
           </dl>
+          {detail.eventId && schedule.some((event) => event.id === detail.eventId) && (
+            <div className="dialog-actions">
+              <span />
+              <button
+                className="button button-primary"
+                onClick={() =>
+                  openEventForm(schedule.find((event) => event.id === detail.eventId))
+                }
+              >
+                {t("Edit event")}
+              </button>
+            </div>
+          )}
           {detail.attentionId && (
             <div className="dialog-actions">
               <span>
@@ -122,6 +143,18 @@ export function WorkspaceOverlays({
             </div>
           )}
         </Dialog>
+      )}
+      {eventForm && (
+        <EventDialog
+          event={eventForm.event}
+          defaultDate={eventForm.date}
+          me={sessionUserId}
+          people={workspacePeople}
+          projects={activeProjects}
+          onSave={saveEvent}
+          onDelete={deleteEvent}
+          onClose={closeEventForm}
+        />
       )}
       <div className="toast-region" aria-live="polite" aria-atomic="true">
         {notice && (
