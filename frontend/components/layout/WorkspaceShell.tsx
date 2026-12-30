@@ -77,6 +77,8 @@ function WorkspaceFrame({
     unresolvedCount,
     detail,
     closeDetail,
+    eventForm,
+    closeEventForm,
     openProject,
     capture,
     dismissNotice,
@@ -100,17 +102,19 @@ function WorkspaceFrame({
     previousPath.current = pathname;
     setOverlay(null);
     closeDetail();
+    closeEventForm();
     if (compact) closeCapture(false);
     const frame = requestAnimationFrame(() => {
       scrollRef.current?.scrollTo({ top: 0 });
       headingRef.current?.focus({ preventScroll: true });
     });
     return () => cancelAnimationFrame(frame);
-  }, [pathname, closeDetail, compact, closeCapture]);
+  }, [pathname, closeDetail, closeEventForm, compact, closeCapture]);
 
   function changePreview(next: DashboardPreview) {
     setOverlay(null);
     closeDetail();
+    closeEventForm();
     dismissNotice();
     const url = new URL(window.location.href);
     if (next === "empty") url.searchParams.set("dashboard", "empty");
@@ -155,7 +159,7 @@ function WorkspaceFrame({
         closeNavigation();
         return;
       }
-      if (event.key === "Escape" && captureOpen && !overlay && !detail) {
+      if (event.key === "Escape" && captureOpen && !overlay && !detail && !eventForm) {
         event.preventDefault();
         closeCapture();
         return;
@@ -183,7 +187,14 @@ function WorkspaceFrame({
         (target.matches("input, textarea, select") || target.isContentEditable)
       )
         return;
-      if (event.ctrlKey || event.metaKey || event.altKey || overlay || detail)
+      if (
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        overlay ||
+        detail ||
+        eventForm
+      )
         return;
       if (event.key === "/") {
         event.preventDefault();
@@ -196,7 +207,7 @@ function WorkspaceFrame({
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [overlay, detail, navigationOpen, captureOpen, closeNavigation, closeCapture, focusCapture]);
+  }, [overlay, detail, eventForm, navigationOpen, captureOpen, closeNavigation, closeCapture, focusCapture]);
 
   return (
     <div className="app-shell">

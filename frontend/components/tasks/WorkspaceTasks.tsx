@@ -9,6 +9,7 @@ export function WorkspaceTasks() {
     items,
     activeProjects,
     workspacePeople,
+    schedule,
     toggleItem,
     openDetail,
     focusCapture,
@@ -20,6 +21,7 @@ export function WorkspaceTasks() {
       items={items}
       projects={activeProjects}
       people={workspacePeople}
+      events={schedule}
       onToggle={toggleItem}
       onDetail={openDetail}
       onAddTask={focusCapture}

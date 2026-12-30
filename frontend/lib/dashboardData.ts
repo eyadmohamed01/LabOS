@@ -7,6 +7,9 @@ import type {
 
 // Keep the example workspace consistent across environments until an API adapter replaces it.
 export const workspaceDate = "2026-11-18";
+// Sample wall-clock time (Europe/Berlin) so timed deadlines can be overdue on the reference day.
+// With real data, replace both constants with berlinClock() from lib/tasks.ts.
+export const workspaceTime = "12:00";
 export const workspaceName = "LabOS workspace";
 export const workspaceShortName = "Research group";
 export const currentUserId = "elena";

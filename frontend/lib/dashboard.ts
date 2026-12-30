@@ -69,6 +69,7 @@ export function timelineDetail(
     eyebrow: item.kind,
     description: item.description,
     projectId: item.projectId,
+    eventId: item.id,
     facts: [
       {
         label: "When",
@@ -77,11 +78,16 @@ export function timelineDetail(
       ...(item.location ? [{ label: "Where", value: item.location }] : []),
       {
         label: "People",
-        value: item.attendeeIds
-          .map((id) => getPerson(id)?.name)
+        value: [
+          ...item.attendeeIds.map((id) => getPerson(id)?.name),
+          ...(item.attendeeEmails ?? []),
+        ]
           .filter(Boolean)
           .join(", "),
       },
+      ...(item.source && item.source !== "local"
+        ? [{ label: "Calendar", value: item.source === "google" ? "Google Calendar" : "Outlook" }]
+        : []),
     ],
   };
 }

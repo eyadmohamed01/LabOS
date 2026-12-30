@@ -44,6 +44,9 @@ export interface AttentionItem {
   dueDate?: string;
 }
 
+/** Where an event came from. Events created in LabOS are "local". */
+export type CalendarSource = "local" | "google" | "outlook";
+
 export interface TimelineItem {
   id: string;
   title: string;
@@ -55,6 +58,12 @@ export interface TimelineItem {
   projectId?: string;
   description: string;
   attendeeIds: string[];
+  /** Calendar sync: the external calendar this event is linked to (pulled from it or pushed to it). */
+  source?: CalendarSource;
+  /** Id of the event in the external calendar; with `source` it identifies the event for merges. */
+  externalId?: string;
+  /** Attendees that are not LabOS members (only their e-mail is known). Used for invites. */
+  attendeeEmails?: string[];
 }
 
 export interface ItemDetail {
@@ -64,4 +73,6 @@ export interface ItemDetail {
   projectId?: string;
   facts: { label: string; value: string }[];
   attentionId?: string;
+  /** Set for calendar events so the detail dialog can offer "Edit". */
+  eventId?: string;
 }

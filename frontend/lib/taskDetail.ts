@@ -12,8 +12,13 @@ export const statusLabels: Record<TaskStatus, string> = {
 };
 
 // Values are English source strings; the dialog translates them with text().
-export function taskDetail(task: Task, locale: Locale = "en"): ItemDetail {
-  const event = timelineItems.find((item) => item.id === task.eventId);
+// `events` defaults to the sample schedule; pass the live list so events added in the calendar resolve too.
+export function taskDetail(
+  task: Task,
+  locale: Locale = "en",
+  events: readonly { id: string; title: string }[] = timelineItems,
+): ItemDetail {
+  const event = events.find((item) => item.id === task.eventId);
   const requester = task.requesterId ? getPerson(task.requesterId) : undefined;
   return {
     title: task.title,

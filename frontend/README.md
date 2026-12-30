@@ -53,6 +53,14 @@ Sidebar → **Tasks** opens `/tasks`, built from the Implementation Brief (§8�
 - Not yet implemented: creating tasks with owner/requester/deadline (Quick Capture still creates simple tasks), the "Reply received" action, event-relative deadlines (data model only), and status changes other than resolve/reopen.
 - Tests: `node --test tests/tasks.test.mjs`.
 
+## Calendar
+
+Sidebar → **Calendar** opens `/calendar` (`components/calendar/`, maths in `lib/calendar.ts`): Month, Week, Day and a 30-day Agenda, weeks start on Monday, the grid covers 00:00–24:00 and overlapping events sit side by side. Your task deadlines can be overlaid. **Overdue tasks and overlapping meetings are called out**: a "Needs your attention" box above the grid, emphasised chips (overdue and important first, so they never hide under "+N more") and an overdue block at the top of the Agenda. *Add event*, and **Edit event** from any event's detail dialog, use `EventDialog.tsx` (edit, delete with confirmation). Moving an event recalculates the deadlines of tasks linked to it with an offset and warns when a task becomes overdue because of it. Calendar warnings in Attention and the notifications are **derived from the current events**, so they follow every add, move and delete.
+
+**Merge calendars** (`CalendarSyncDialog.tsx`) connects Google or Outlook and pulls events into the calendar (`lib/calendarSync.ts` merges by provider + external id, never by title, so pulling twice never duplicates). **Invite by e-mail** in the event form sends invitations when the event is saved. Both need the backend (see `backend/README.md` → Calendar sync). Imported events are copies: edit them in Google/Outlook; the next pull replaces local edits.
+
+Tests: `node --test tests/calendar.test.mjs tests/calendarSync.test.mjs`.
+
 ## Empty dashboard preview
 
 In development (`npm run dev -- --webpack`), use **Development preview → Empty Dashboard** below the page heading, or open `http://localhost:3000/overview?dashboard=empty`. Choose **Populated Dashboard** to return. The control and query override are disabled in production.
