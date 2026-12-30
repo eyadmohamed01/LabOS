@@ -4,7 +4,6 @@ import pytest
 
 from app.services import provider_detection as detection
 from app.services.ics import build_invite_ics, escape_text, fold
-from app.services.oauth_state import create_state, read_state
 
 
 def test_consumer_domains_are_recognised_without_dns(monkeypatch):
@@ -73,13 +72,3 @@ def test_long_lines_are_folded_at_75_octets_and_text_is_escaped():
         assert len(line.encode()) <= 75
     assert len(fold("x" * 200)) == 3
     assert escape_text("a;b,c\\d") == "a\\;b\\,c\\\\d"
-
-
-def test_oauth_state_round_trip_tamper_and_expiry():
-    state = create_state("elena", "google", now=1000)
-    assert read_state(state, now=1100)["u"] == "elena"
-    assert read_state(state, now=1000 + 601) is None
-    payload, _, signature = state.partition(".")
-    assert read_state(payload + "." + "0" * len(signature), now=1100) is None
-    assert read_state("garbage", now=1100) is None
-

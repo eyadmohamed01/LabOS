@@ -32,7 +32,8 @@ def set_smtp_factory(factory: Callable[[], smtplib.SMTP] | None) -> None:
     _factory = factory or _connect
 
 
-def send_invite(*, to: list[str], subject: str, body: str, ics: str) -> None:
+def send_invite(*, to: list[str], subject: str, body: str, ics: str) -> list[str]:
+    """Returns the addresses the mail server refused."""
     if not email_configured():
         raise MailNotConfigured("Outgoing e-mail is not configured (SMTP_HOST / SMTP_FROM).")
     message = EmailMessage()
@@ -46,4 +47,5 @@ def send_invite(*, to: list[str], subject: str, body: str, ics: str) -> None:
     message.add_attachment(ics.encode(), maintype="text", subtype="calendar", filename="invite.ics",
                            params={"method": "REQUEST"})
     with _factory() as server:
-        server.send_message(message)
+        refused = server.send_message(message) or {}
+    return [address for address in to if address in refused]

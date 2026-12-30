@@ -112,7 +112,7 @@ export function SearchDialog({
             .filter(Boolean)
             .join(" "),
           labels: `${statusLabels[task.status]} ${text(statusLabels[task.status])} ${task.milestone ? "Milestone" : ""} ${task.priority ?? "normal"} ${text(task.priority ?? "normal")}`,
-          detail: taskDetail(task, locale),
+          detail: taskDetail(task, locale, timelineItems),
         })),
       ...projects.map((item): IndexedItem => ({
         id: `project-${item.id}`,

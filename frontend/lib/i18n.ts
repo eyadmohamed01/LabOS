@@ -316,6 +316,7 @@ const german = {
   "Not connected": "Nicht verbunden",
   "Not set up on the server": "Auf dem Server nicht eingerichtet",
   "Previous": "Zurück",
+  "Not all events were imported. Choose a shorter date range and pull again.": "Nicht alle Termine wurden importiert. Wählen Sie einen kürzeren Zeitraum und rufen Sie erneut ab.",
   "Pull events": "Termine abrufen",
   "Save changes": "Änderungen speichern",
   "Send from": "Senden über",

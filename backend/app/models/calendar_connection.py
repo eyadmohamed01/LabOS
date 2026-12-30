@@ -21,3 +21,17 @@ class CalendarConnection(Base):
     refresh_token: Mapped[str] = mapped_column(Text, default="")
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     scope: Mapped[str] = mapped_column(Text, default="")
+    # The provider's stable account id, and a value that changes on every write (compare-and-swap).
+    account_id: Mapped[str] = mapped_column(String(255), default="", server_default="")
+    version: Mapped[str] = mapped_column(String(32), default="", server_default="")
+
+
+class OAuthTransaction(Base):
+    __tablename__ = "oauth_transactions"
+
+    state_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(120), index=True)
+    provider: Mapped[str] = mapped_column(String(20))
+    browser_hash: Mapped[str] = mapped_column(String(64))
+    code_verifier: Mapped[str] = mapped_column(String(128))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

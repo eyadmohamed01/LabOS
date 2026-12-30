@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { calendarSyncApi, type ProvidersResponse } from "../lib/calendarSyncApi";
 
 /** Which calendars the server supports and which ones this person has connected. */
-export function useCalendarSync(userId: string) {
+export function useCalendarSync() {
   const [status, setStatus] = useState<ProvidersResponse | null>(null);
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -12,7 +12,7 @@ export function useCalendarSync(userId: string) {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      setStatus(await calendarSyncApi.providers(userId));
+      setStatus(await calendarSyncApi.providers());
       setFailed(false);
     } catch {
       setStatus(null);
@@ -20,7 +20,7 @@ export function useCalendarSync(userId: string) {
     } finally {
       setLoading(false);
     }
-  }, [userId]);
+  }, []);
 
   useEffect(() => {
     void refresh();

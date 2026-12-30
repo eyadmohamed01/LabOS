@@ -8,8 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.config import settings
 from app.main import app
-from app.services import http, mailer
-from app.services.oauth_state import create_state
+from app.services import http, mailer, oauth_state
 from app.services.token_store import Tokens, get_token_store
 
 client = TestClient(app)
@@ -37,7 +36,7 @@ def provider_api(routes):
 
 
 def connect(provider, expires_in=3600, refresh="refresh-1"):
-    get_token_store().save(
+    get_token_store().save_consent(
         "elena", provider,
         Tokens("access-1", refresh, datetime.now(UTC) + timedelta(seconds=expires_in), "", "elena@x.de"),
     )
@@ -57,7 +56,7 @@ def test_providers_report_configuration_and_connection(monkeypatch):
 def test_production_requires_a_user(monkeypatch):
     monkeypatch.setattr(settings, "app_env", "production")
     assert client.get("/api/calendar-sync/providers").status_code == 401
-    assert client.get("/api/calendar-sync/providers", headers={"X-LabOS-User": "elena"}).status_code == 200
+    assert client.get("/api/calendar-sync/providers", headers={"X-LabOS-User": "elena"}).status_code == 401
 
 
 def test_detect_endpoint():
@@ -78,39 +77,55 @@ def test_oauth_start_needs_configuration_then_returns_a_provider_url(monkeypatch
     assert client.get("/api/calendar-sync/oauth/icloud/start").status_code == 400
 
 
-def test_oauth_callback_stores_tokens_and_redirects_to_the_calendar(monkeypatch):
-    configure(monkeypatch)
+def start(provider="google"):
+    url = client.get(f"/api/calendar-sync/oauth/{provider}/start").json()["authorization_url"]
+    return parse_qs(urlparse(url).query)
 
+
+def callback(state, provider="google", extra="code=abc", using=None):
+    return (using or client).get(
+        f"/api/calendar-sync/oauth/{provider}/callback?{extra}&state={state}", follow_redirects=False
+    ).headers["location"]
+
+
+def google_signin(sub="account-1"):
     def routes(request):
         if request.url.host == "oauth2.googleapis.com":
             return httpx.Response(200, json={"access_token": "A", "refresh_token": "R", "expires_in": 3600})
-        return httpx.Response(200, json={"email": "elena@gmail.com"})
+        return httpx.Response(200, json={"email": "elena@gmail.com", "sub": sub})
 
-    provider_api(routes)
-    state = create_state("elena", "google")
-    response = client.get(f"/api/calendar-sync/oauth/google/callback?code=abc&state={state}", follow_redirects=False)
-    assert response.status_code == 307
-    assert response.headers["location"] == "http://app.test/calendar?sync=connected&provider=google"
-    saved = get_token_store().get("elena", "google")
-    assert (saved.access_token, saved.refresh_token, saved.account_email) == ("A", "R", "elena@gmail.com")
+    return provider_api(routes)
 
 
-def test_oauth_callback_rejects_bad_state_and_provider_errors(monkeypatch):
+def test_oauth_callback_links_once_with_pkce(monkeypatch):
     configure(monkeypatch)
-    bad = client.get("/api/calendar-sync/oauth/google/callback?code=abc&state=forged", follow_redirects=False)
-    assert bad.headers["location"].endswith("sync=error&provider=google")
-    wrong_provider = create_state("elena", "outlook")
-    response = client.get(f"/api/calendar-sync/oauth/google/callback?code=abc&state={wrong_provider}",
-                          follow_redirects=False)
-    assert "sync=error" in response.headers["location"]
-    denied = client.get(f"/api/calendar-sync/oauth/google/callback?error=access_denied&state={create_state('elena', 'google')}",
-                        follow_redirects=False)
-    assert "sync=error" in denied.headers["location"]
+    calls = google_signin()
+    query = start()
+    assert query["code_challenge_method"] == ["S256"]
+    state = query["state"][0]
+    assert callback(state) == "http://app.test/calendar?sync=connected&provider=google"
+    assert "code_verifier" in parse_qs(calls[0].content.decode())
+    saved = get_token_store().get("elena", "google")
+    assert (saved.access_token, saved.refresh_token, saved.account_id) == ("A", "R", "account-1")
+    assert "sync=error" in callback(state)  # reused
+
+
+def test_oauth_callback_rejects_other_session_expired_and_cancelled(monkeypatch):
+    configure(monkeypatch)
+    google_signin()
+    state = start()["state"][0]
+    assert "sync=error" in callback(state, using=TestClient(app))  # another browser
+    assert "sync=error" in callback(state, provider="outlook")
+    assert "sync=error" in callback("forged")
     assert get_token_store().get("elena", "google") is None
-    provider_api(lambda request: httpx.Response(400, json={"error": "invalid_grant"}))
-    failed = client.get(f"/api/calendar-sync/oauth/google/callback?code=abc&state={create_state('elena', 'google')}",
-                        follow_redirects=False)
-    assert "sync=error" in failed.headers["location"] and get_token_store().get("elena", "google") is None
+
+    client.delete("/api/calendar-sync/connections/google")
+    assert "sync=error" in callback(state)
+
+    state = start()["state"][0]
+    monkeypatch.setattr(oauth_state, "_now", lambda: datetime.now(UTC) + timedelta(hours=1))
+    assert "sync=error" in callback(state)
+    assert get_token_store().get("elena", "google") is None
 
 
 def test_pull_google_returns_labos_shaped_events_across_pages(monkeypatch):
@@ -209,7 +224,7 @@ def test_invite_through_google_creates_the_event_and_lets_google_send_it(monkeyp
     calls = provider_api(lambda request: httpx.Response(200, json={"id": "new-g"}))
     response = client.post("/api/calendar-sync/invites", json={**INVITE, "provider": "google"})
     assert response.json() == {"method": "google", "sentTo": ["a@gmail.com", "b@outlook.com"],
-                               "externalId": "new-g", "warnings": []}
+                               "externalId": "new-g", "warnings": [], "rejected": []}
     assert dict(calls[0].url.params)["sendUpdates"] == "all"
     sent = json.loads(calls[0].content)
     assert sent["summary"] == "Lab meeting" and sent["start"] == {"dateTime": "2026-11-20T10:00:00", "timeZone": "Europe/Berlin"}

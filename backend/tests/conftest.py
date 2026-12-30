@@ -21,7 +21,8 @@ def isolated_calendar_state(monkeypatch):
         "smtp_host": "",
         "smtp_from": "",
         "token_encryption_key": "",
-        "oauth_state_secret": "test-secret",
+        "database_url": "",
+        "supabase_url": "",
         "public_api_url": "http://api.test",
         "frontend_url": "http://app.test",
     }.items():

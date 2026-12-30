@@ -53,7 +53,7 @@ export function EventDialog({
   const [description, setDescription] = useState(event?.description ?? "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   // Invitations: addresses typed here are mailed (or created in a connected calendar) when the event is saved.
-  const { status, connected } = useCalendarSync(me);
+  const { status, connected } = useCalendarSync();
   const [inviteText, setInviteText] = useState((event?.attendeeEmails ?? []).join(", "));
   const [sendInvites, setSendInvites] = useState(!event);
   const [via, setVia] = useState<"auto" | "email" | SyncProvider>("auto");
@@ -61,9 +61,13 @@ export function EventDialog({
   const canEmail = !!status?.email_invites_configured;
   // The attendee's calendar never matters (an .ics e-mail works for all of them). Only the organizer's does:
   // when one of their calendars is connected it is used automatically, otherwise the e-mail invitation is sent.
+  // A meeting that already lives in a provider is only updated there; any other route would duplicate it.
+  const origin = event?.externalId && event.source !== "local" ? event.source : undefined;
   const route: "email" | SyncProvider =
-    via === "auto" ? (connected[0]?.id ?? "email") : via;
-  const cannotSend = route === "email" && !canEmail;
+    origin ?? (via === "auto" ? (connected[0]?.id ?? "email") : via);
+  const cannotSend = origin
+    ? !connected.some((provider) => provider.id === origin)
+    : route === "email" && !canEmail;
   const external = event?.source && event.source !== "local";
 
   const badRange = !allDay && !!endTime && endTime <= time;
@@ -235,7 +239,7 @@ export function EventDialog({
               />
               <span>{t("Send invitations when saving")}</span>
             </label>
-            {sendInvites && connected.length > 0 && (
+            {sendInvites && !origin && connected.length > 0 && (
               <label className="field field-wide">
                 <span>{t("Send from")}</span>
                 <select value={via} onChange={(e) => setVia(e.target.value as typeof via)}>

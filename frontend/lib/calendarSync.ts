@@ -126,13 +126,16 @@ export interface InviteRequest {
   /** Push into the organizer's connected calendar too (Google / Outlook), not just e-mail the .ics. */
   provider?: SyncProvider;
   uid?: string;
+  /** The meeting already exists in `provider`: update it there instead of creating another one. */
+  external_id?: string;
 }
 
 export function toInviteRequest(
-  event: Pick<TimelineItem, "id" | "title" | "date" | "time" | "endTime" | "location" | "description">,
+  event: Pick<TimelineItem, "id" | "title" | "date" | "time" | "endTime" | "location" | "description" | "source" | "externalId">,
   attendeeEmails: readonly string[],
   options: { organizerEmail?: string; provider?: SyncProvider } = {},
 ): InviteRequest {
+  const origin = event.externalId && event.source !== "local" ? event.source : undefined;
   return {
     title: event.title,
     date: event.date,
@@ -142,7 +145,8 @@ export function toInviteRequest(
     description: event.description,
     attendee_emails: attendeeEmails.map((email) => email.trim()).filter(isEmail),
     organizer_email: options.organizerEmail,
-    provider: options.provider,
+    provider: origin ?? options.provider,
+    external_id: origin ? event.externalId : undefined,
     uid: event.id || undefined,
   };
 }

@@ -96,20 +96,22 @@ export function openBlockers(milestone: Task, tasks: readonly Task[]): Task[] {
 export interface TaskContext {
   me: string;
   today: string;
+  /** HH:mm. Without it a timed task due today never counts as overdue. */
+  nowTime?: string;
   tasks: readonly Task[];
 }
 
 export function matchesView(
   view: TaskViewId,
   task: Task,
-  { me, today, tasks }: TaskContext,
+  { me, today, nowTime, tasks }: TaskContext,
 ): boolean {
   const relation = relationOf(task, me);
   switch (view) {
     case "active":
       return isActive(task);
     case "overdue": // My overdue: owner = me and deadline passed (§24)
-      return task.ownerId === me && isOverdue(task, today);
+      return task.ownerId === me && isOverdue(task, today, nowTime);
     case "waiting": // Waiting for others
       return relation === "waiting-for-others" && isActive(task);
     case "waiting-me": // Others waiting for me

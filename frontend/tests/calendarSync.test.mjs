@@ -93,3 +93,11 @@ test("free-text address lists are split, de-duplicated and validated", () => {
   assert.deepEqual(parsed.valid, ["a@x.de", "b@y.com"]);
   assert.deepEqual(parsed.invalid, ["nope"]);
 });
+
+test("an imported meeting is sent as an update of the same provider event", async () => {
+  const { toInviteRequest } = await import("../lib/calendarSync.ts");
+  const event = { id: "ext-google-g1", title: "A", date: "2026-11-20", source: "google", externalId: "g1" };
+  const request = toInviteRequest(event, ["a@x.de"], {});
+  assert.deepEqual([request.provider, request.external_id], ["google", "g1"]);
+  assert.equal(toInviteRequest({ ...event, source: undefined, externalId: undefined }, ["a@x.de"]).external_id, undefined);
+});

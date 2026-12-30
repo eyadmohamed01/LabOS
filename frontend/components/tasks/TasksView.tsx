@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useAnimatedList } from "../../hooks/useAnimatedList";
 import { attentionDetail, getPerson } from "../../lib/dashboard";
-import { currentUserId, workspaceDate } from "../../lib/dashboardData";
+import { currentUserId, workspaceDate, workspaceTime } from "../../lib/dashboardData";
 import type { TranslationKey } from "../../lib/i18n";
 import {
   byDeadline,
@@ -22,6 +22,7 @@ import type {
   AttentionItem,
   ItemDetail,
   Person,
+  TimelineItem,
   Project,
 } from "../../types/dashboard";
 import type { Task, TaskStatus, TaskViewId } from "../../types/tasks";
@@ -80,6 +81,7 @@ export function TasksView({
   items,
   projects,
   people,
+  events,
   onToggle,
   onDetail,
   onAddTask,
@@ -90,6 +92,8 @@ export function TasksView({
   projects: Project[];
   /** Workspace members for the Person filter. Pass [] for a fresh workspace. */
   people: Person[];
+  /** The live schedule, so a task detail names its linked event as it is now. */
+  events: TimelineItem[];
   onToggle: (id: string) => void;
   onDetail: (detail: ItemDetail) => void;
   onAddTask: () => void;
@@ -108,7 +112,7 @@ export function TasksView({
     () => new Map(items.map((item) => [item.id, item])),
     [items],
   );
-  const context: TaskContext = { me, today, tasks };
+  const context: TaskContext = { me, today, nowTime: workspaceTime, tasks };
 
   const scoped = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -133,7 +137,7 @@ export function TasksView({
   ) as Record<TaskViewId, number>;
 
   const visible = useMemo(() => {
-    const list = scoped.filter((task) => matchesView(view, task, { me, today, tasks }));
+    const list = scoped.filter((task) => matchesView(view, task, { me, today, nowTime: workspaceTime, tasks }));
     if (sort === "title")
       return [...list].sort((a, b) => a.title.localeCompare(b.title, locale));
     if (sort === "deadline") return [...list].sort(byDeadline);
@@ -158,9 +162,9 @@ export function TasksView({
         label: t(statusKeys[task.status]),
         className: "status-capture",
       };
-    if (isOverdue(task, today))
+    if (isOverdue(task, today, workspaceTime))
       return { label: t("Overdue"), className: "status-overdue" };
-    if (needsFollowUp(task, me, today))
+    if (needsFollowUp(task, me, today, workspaceTime))
       return { label: t("Follow up"), className: "status-follow-up" };
     if (task.milestone && openBlockers(task, tasks).length > 0)
       return { label: t("Blocked"), className: "status-calendar" };
@@ -180,7 +184,7 @@ export function TasksView({
 
   function openTask(task: Task) {
     const item = itemById.get(task.id);
-    onDetail(item ? attentionDetail(item, locale) : taskDetail(task, locale));
+    onDetail(item ? attentionDetail(item, locale) : taskDetail(task, locale, events));
   }
 
   return (
@@ -313,7 +317,7 @@ export function TasksView({
                 ? openBlockers(task, tasks).length
                 : 0;
               const quiet =
-                needsFollowUp(task, me, today) &&
+                needsFollowUp(task, me, today, workspaceTime) &&
                 quietWorkingDays(task, today);
               return (
                 <li

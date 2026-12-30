@@ -14,15 +14,15 @@ import { Icon } from "../ui/Icon";
 /** Connect Google / Outlook and merge (pull) their events into the LabOS calendar. */
 export function CalendarSyncDialog({ onClose }: { onClose: () => void }) {
   const { t } = useLocale();
-  const { sessionUserId, mergeEvents } = useWorkspace();
-  const { status, loading, failed, refresh } = useCalendarSync(sessionUserId);
+  const { mergeEvents } = useWorkspace();
+  const { status, loading, failed, refresh } = useCalendarSync();
   const [email, setEmail] = useState("");
   const [detected, setDetected] = useState<DetectResponse | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [start, setStart] = useState(workspaceDate);
   const [end, setEnd] = useState(addDays(workspaceDate, 90));
-  const [summary, setSummary] = useState<{ provider: string; result: MergeResult; skipped: number } | null>(null);
+  const [summary, setSummary] = useState<{ provider: string; result: MergeResult; skipped: number; truncated: boolean } | null>(null);
 
   const providers = status?.providers ?? [];
   const connected = providers.filter((provider) => provider.connected);
@@ -32,7 +32,7 @@ export function CalendarSyncDialog({ onClose }: { onClose: () => void }) {
     setError("");
     try {
       // The provider's own sign-in page decides which account is linked; the address only pre-fills it.
-      window.location.href = await calendarSyncApi.authorizationUrl(sessionUserId, provider, email.trim());
+      window.location.href = await calendarSyncApi.authorizationUrl(provider, email.trim());
     } catch (problem) {
       setError(problem instanceof SyncError ? problem.message : t("Calendar sync failed."));
       setBusy(false);
@@ -48,7 +48,7 @@ export function CalendarSyncDialog({ onClose }: { onClose: () => void }) {
     }
     setBusy(true);
     try {
-      const result = await calendarSyncApi.detect(sessionUserId, email.trim());
+      const result = await calendarSyncApi.detect(email.trim());
       setDetected(result);
       if (result.supported && result.provider !== "unknown" && result.provider !== "icloud") {
         const known = providers.find((provider) => provider.id === result.provider);
@@ -73,9 +73,9 @@ export function CalendarSyncDialog({ onClose }: { onClose: () => void }) {
     setError("");
     setSummary(null);
     try {
-      const response = await calendarSyncApi.pull(sessionUserId, provider, start, end);
+      const response = await calendarSyncApi.pull(provider, start, end);
       const result = mergeEvents(response.events);
-      setSummary({ provider, result, skipped: response.skipped });
+      setSummary({ provider, result, skipped: response.skipped, truncated: !!response.truncated });
     } catch (problem) {
       setError(problem instanceof SyncError ? problem.message : t("Calendar sync failed."));
     } finally {
@@ -86,7 +86,7 @@ export function CalendarSyncDialog({ onClose }: { onClose: () => void }) {
   async function disconnect(provider: SyncProvider) {
     setBusy(true);
     try {
-      await calendarSyncApi.disconnect(sessionUserId, provider);
+      await calendarSyncApi.disconnect(provider);
       setSummary(null);
       await refresh();
     } catch (problem) {
@@ -164,6 +164,11 @@ export function CalendarSyncDialog({ onClose }: { onClose: () => void }) {
                 </li>
               ))}
             </ul>
+            {summary?.truncated && (
+              <p className="field-error" role="alert">
+                {t("Not all events were imported. Choose a shorter date range and pull again.")}
+              </p>
+            )}
             {summary && (
               <p className="field-hint" role="status">
                 {t("{provider}: {added} added, {updated} updated, {unchanged} unchanged, {skipped} skipped.", {

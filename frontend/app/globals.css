@@ -4306,3 +4306,20 @@ h1:focus {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+/* Calendar actions wrap on narrow screens; only the calendar grid scrolls sideways. */
+.calendar-view,
+.calendar-view > * {
+  min-width: 0;
+}
+.calendar-view .section-heading,
+.cal-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cal-add-actions .button {
+  max-width: 100%;
+  height: auto;
+  white-space: normal;
+}

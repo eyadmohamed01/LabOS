@@ -103,3 +103,8 @@ test("newest first sorts by creation date, ties keep their original order", () =
   const sorted = [older, newer, tieA].sort(byNewest).map((t) => t.id);
   assert.deepEqual(sorted, ["newer", "tie-a", "older"]);
 });
+
+test("the overdue view uses the same clock time as the calendar", () => {
+  const due = task({ ownerId: ME, dueDate: TODAY, dueTime: "09:00" });
+  assert.equal(matchesView("overdue", due, { me: ME, today: TODAY, tasks: [], nowTime: "12:00" }), true);
+});

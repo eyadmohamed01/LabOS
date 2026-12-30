@@ -67,6 +67,7 @@ class PullResponse(BaseModel):
     provider: Provider
     events: list[ExternalEvent]
     skipped: int = 0  # Cancelled events and events the model cannot represent.
+    truncated: bool = False  # The provider had more pages than one pull reads.
 
 
 class InviteRequest(BaseModel):
@@ -81,6 +82,8 @@ class InviteRequest(BaseModel):
     # Also create the event in the organizer's connected calendar. Omit to only e-mail the invite.
     provider: Provider | None = None
     uid: str | None = None
+    # Set for a meeting that already exists in `provider`: it is updated, never created again.
+    external_id: str | None = Field(default=None, max_length=1024)
 
 
 class InviteResponse(BaseModel):
@@ -92,3 +95,4 @@ class InviteResponse(BaseModel):
     sent_to: list[str]
     external_id: str | None = None
     warnings: list[str] = Field(default_factory=list)
+    rejected: list[str] = Field(default_factory=list)

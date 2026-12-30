@@ -19,16 +19,15 @@ class Settings(BaseSettings):
     microsoft_client_id: str = ""
     microsoft_client_secret: str = ""
     microsoft_tenant: str = "common"  # "common" = work/school and personal accounts.
-    # Secret used to sign the OAuth `state` value and (optionally) encrypt stored tokens.
-    oauth_state_secret: str = ""
-    token_encryption_key: str = ""  # Fernet key. Empty = tokens stored unencrypted (development only).
+    # Fernet key for stored tokens. Required when DATABASE_URL is set.
+    token_encryption_key: str = ""
     # Outgoing mail for .ics invites (works for every calendar, including iCloud).
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_from: str = ""
-    # The backend has no sign-in yet. Until it has, requests are attributed to this user in development.
+    # Local demo user: only in development with no SUPABASE_URL and no token.
     demo_user_id: str = "elena"
 
     @property

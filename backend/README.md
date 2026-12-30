@@ -55,9 +55,11 @@ Connect Google Calendar or Outlook / Microsoft 365, pull their events into the L
 4. For invitation e-mails set `SMTP_*`.
 
 **Known limits.**
-- LabOS has no sign-in yet, so requests are attributed to one user: the `X-LabOS-User` header, falling back to `DEMO_USER_ID` in development only. Replace `current_user_id` in `app/api/calendar_sync.py` when authentication exists.
-- Tokens are kept in memory unless `DATABASE_URL` is set (then in the `calendar_connections` table, created on first use because there are no migrations yet). Set `TOKEN_ENCRYPTION_KEY` to encrypt them.
-- Pull only: edits made in LabOS are not written back to an event that came from Google/Outlook, and events deleted there are not removed here. A later pull replaces local edits of imported events.
+- Every route needs a Supabase bearer token. Only in development with no `SUPABASE_URL` does a request without a token act as `DEMO_USER_ID`. The frontend has no sign-in screen yet, so with Supabase configured calendar sync answers 401 until the frontend registers a token with `setAccessTokenSource` (`frontend/lib/session.ts`).
+- There is no workspace membership model yet: a connection is private to the user who created it.
+- The OAuth callback is bound to the browser by a cookie, so the frontend and `PUBLIC_API_URL` must be same-site (same host name; ports may differ).
+- Tokens are kept in memory unless `DATABASE_URL` is set. With a database, `TOKEN_ENCRYPTION_KEY` (a Fernet key) is required: without it nothing is stored and calendars cannot be connected. Migrations in `app/migrations` run on first use. The second one deletes connections saved by the earlier version, so people connect again.
+- Edits to an imported meeting reach Google/Outlook only when saved with "Send invitations when saving". Otherwise a later pull replaces them. Events deleted there are not removed here.
 - Events are single-day; multi-day events keep their start day. Recurring events arrive as single occurrences.
 - iCloud cannot be connected (it needs CalDAV with an app-specific password). Invitations by e-mail still reach iCloud addresses.
 - Not tested against live Google/Microsoft accounts (no credentials available during development). Request and response handling is covered by mocked tests.

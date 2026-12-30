@@ -1,7 +1,7 @@
 """Google Calendar via OAuth 2.0 and the Calendar REST API (events.list / events.insert)."""
 
 from datetime import UTC, date, datetime, timedelta
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 from zoneinfo import ZoneInfo
 
 from app.core.config import settings
@@ -25,7 +25,7 @@ def is_configured() -> bool:
     return bool(settings.google_client_id and settings.google_client_secret)
 
 
-def authorization_url(state: str, redirect_uri: str, login_hint: str = "") -> str:
+def authorization_url(state: str, redirect_uri: str, login_hint: str = "", code_challenge: str = "") -> str:
     params = {
         "client_id": settings.google_client_id,
         "redirect_uri": redirect_uri,
@@ -36,22 +36,26 @@ def authorization_url(state: str, redirect_uri: str, login_hint: str = "") -> st
         "include_granted_scopes": "true",
         "state": state,
     }
+    if code_challenge:
+        params["code_challenge"] = code_challenge
+        params["code_challenge_method"] = "S256"
     if login_hint:
         params["login_hint"] = login_hint
     return f"{AUTH_URL}?{urlencode(params)}"
 
 
-def _tokens(data: dict, previous_refresh: str = "", email: str = "") -> Tokens:
+def _tokens(data: dict, previous_refresh: str = "", email: str = "", account_id: str = "") -> Tokens:
     return Tokens(
         access_token=data["access_token"],
         refresh_token=data.get("refresh_token", previous_refresh),
         expires_at=datetime.now(UTC) + timedelta(seconds=int(data.get("expires_in", 3600))),
         scope=data.get("scope", ""),
         account_email=email,
+        account_id=account_id,
     )
 
 
-def exchange_code(code: str, redirect_uri: str) -> Tokens:
+def exchange_code(code: str, redirect_uri: str, code_verifier: str = "") -> Tokens:
     with http.client() as client:
         response = client.post(
             TOKEN_URL,
@@ -61,14 +65,15 @@ def exchange_code(code: str, redirect_uri: str) -> Tokens:
                 "client_secret": settings.google_client_secret,
                 "redirect_uri": redirect_uri,
                 "grant_type": "authorization_code",
+                "code_verifier": code_verifier,
             },
         )
         if response.status_code != 200:
             raise ProviderError("Google rejected the sign-in code.")
         data = response.json()
         info = client.get(USERINFO_URL, headers={"Authorization": f"Bearer {data['access_token']}"})
-        email = info.json().get("email", "") if info.status_code == 200 else ""
-    return _tokens(data, email=email)
+        profile = info.json() if info.status_code == 200 else {}
+    return _tokens(data, email=profile.get("email", ""), account_id=profile.get("sub", ""))
 
 
 def refresh(tokens: Tokens) -> Tokens:
@@ -84,7 +89,8 @@ def refresh(tokens: Tokens) -> Tokens:
         )
     if response.status_code != 200:
         raise ProviderError("Google access expired. Connect the calendar again.")
-    return _tokens(response.json(), previous_refresh=tokens.refresh_token, email=tokens.account_email)
+    return _tokens(response.json(), previous_refresh=tokens.refresh_token, email=tokens.account_email,
+                   account_id=tokens.account_id)
 
 
 def _local(value: str) -> datetime:
@@ -127,7 +133,7 @@ def normalize_event(raw: dict, account_email: str = "") -> ExternalEvent | None:
     )
 
 
-def list_events(tokens: Tokens, start: str, end: str) -> tuple[list[ExternalEvent], int]:
+def list_events(tokens: Tokens, start: str, end: str) -> tuple[list[ExternalEvent], int, bool]:
     first = datetime.fromisoformat(start).replace(tzinfo=BERLIN)
     last = datetime.fromisoformat(end).replace(tzinfo=BERLIN) + timedelta(days=1)
     params: dict[str, str | int] = {
@@ -141,7 +147,7 @@ def list_events(tokens: Tokens, start: str, end: str) -> tuple[list[ExternalEven
     skipped = 0
     with http.client() as client:
         for _ in range(10):  # At most 2500 events per pull.
-            response = client.get(EVENTS_URL, params=params, headers={"Authorization": f"Bearer {tokens.access_token}"})
+            response = http.get_with_retry(client, EVENTS_URL, params=params, headers={"Authorization": f"Bearer {tokens.access_token}"})
             if response.status_code != 200:
                 raise ProviderError("Google Calendar could not be read.")
             body = response.json()
@@ -154,11 +160,48 @@ def list_events(tokens: Tokens, start: str, end: str) -> tuple[list[ExternalEven
             if not body.get("nextPageToken"):
                 break
             params["pageToken"] = body["nextPageToken"]
-    return events, skipped
+    return events, skipped, bool(body.get("nextPageToken"))
 
 
-def create_event(tokens: Tokens, invite: InviteRequest) -> str:
-    """Creates the event in the organizer's primary calendar. Google e-mails the invitations itself."""
+def update_event(tokens: Tokens, invite: InviteRequest) -> str:
+    """Changes the existing event (same id) and lets Google notify the guests. Only changed fields are sent."""
+    url = f"{EVENTS_URL}/{quote(invite.external_id or '', safe='')}"
+    headers = {"Authorization": f"Bearer {tokens.access_token}"}
+    with http.client() as client:
+        found = client.get(url, headers=headers)
+        if found.status_code != 200:
+            raise ProviderError("The meeting was not found in this Google Calendar.")
+        raw = found.json()
+        current = normalize_event(raw, tokens.account_email)
+        if current is None:
+            raise ProviderError("This meeting can no longer be changed.")
+        if raw.get("organizer") and not raw["organizer"].get("self") and not raw.get("guestsCanModify"):
+            raise ProviderError("Only the organizer can change this meeting.")
+        wanted = _event_payload(invite)
+        payload: dict = {}
+        if invite.title != current.title:
+            payload["summary"] = wanted["summary"]
+        if (invite.location or "") != (current.location or ""):
+            payload["location"] = wanted["location"]
+        if (invite.description or "").strip() != current.description:
+            payload["description"] = wanted["description"]
+        if (invite.date, invite.start_time, invite.end_time) != (current.date, current.time, current.end_time):
+            for side in ("start", "end"):  # null clears the other form when switching all-day on or off.
+                payload[side] = {"date": None, "dateTime": None, **wanted[side]}
+        # Keep each guest's answer, and the account owner's own entry.
+        existing = {a["email"].lower(): a for a in raw.get("attendees", []) if a.get("email")}
+        guests = [existing.get(email.lower(), {"email": email}) for email in invite.attendee_emails]
+        me = tokens.account_email.lower()
+        kept = {g["email"].lower() for g in guests}
+        guests += [a for key, a in existing.items() if (a.get("self") or key == me) and key not in kept]
+        payload["attendees"] = guests
+        response = client.patch(url, params={"sendUpdates": "all"}, json=payload, headers=headers)
+    if response.status_code != 200:
+        raise ProviderError("Google Calendar could not update the event.")
+    return raw["id"]
+
+
+def _event_payload(invite: InviteRequest) -> dict:
     payload: dict = {
         "summary": invite.title,
         "location": invite.location or "",
@@ -174,6 +217,12 @@ def create_event(tokens: Tokens, invite: InviteRequest) -> str:
     else:
         payload["start"] = {"date": invite.date}
         payload["end"] = {"date": (date.fromisoformat(invite.date) + timedelta(days=1)).isoformat()}
+    return payload
+
+
+def create_event(tokens: Tokens, invite: InviteRequest) -> str:
+    """Creates the event in the organizer's primary calendar. Google e-mails the invitations itself."""
+    payload = _event_payload(invite)
     with http.client() as client:
         response = client.post(
             EVENTS_URL,

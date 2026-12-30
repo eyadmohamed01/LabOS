@@ -1,6 +1,7 @@
 // Thin fetch client for the backend's /api/calendar-sync routes. Types mirror backend/app/schemas/calendar_sync.py.
 
 import { resolveApiBaseUrl } from "./api";
+import { authorizationHeaders } from "./session";
 import type { InviteRequest, ProviderGuess, SyncProvider } from "./calendarSync";
 import type { TimelineItem } from "../types/dashboard";
 
@@ -30,6 +31,7 @@ export interface PullResponse {
   provider: SyncProvider;
   events: TimelineItem[];
   skipped: number;
+  truncated?: boolean;
 }
 
 export interface InviteResponse {
@@ -37,6 +39,7 @@ export interface InviteResponse {
   sentTo: string[];
   externalId?: string | null;
   warnings: string[];
+  rejected?: string[];
 }
 
 export class SyncError extends Error {
@@ -48,12 +51,13 @@ export class SyncError extends Error {
   }
 }
 
-async function call<T>(path: string, userId: string, init?: RequestInit): Promise<T> {
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`${resolveApiBaseUrl()}/api/calendar-sync${path}`, {
       ...init,
-      headers: { "Content-Type": "application/json", "X-LabOS-User": userId, ...init?.headers },
+      credentials: "include", // The OAuth start route sets the cookie that the callback checks.
+      headers: { "Content-Type": "application/json", ...(await authorizationHeaders()), ...init?.headers },
     });
   } catch {
     throw new SyncError("The LabOS server could not be reached.", 0);
@@ -68,16 +72,14 @@ async function call<T>(path: string, userId: string, init?: RequestInit): Promis
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 
 export const calendarSyncApi = {
-  providers: (user: string) => call<ProvidersResponse>("/providers", user),
-  detect: (user: string, email: string) => call<DetectResponse>("/detect", user, post({ email })),
-  authorizationUrl: (user: string, provider: SyncProvider, email: string) =>
-    call<{ authorization_url: string }>(
-      `/oauth/${provider}/start?email=${encodeURIComponent(email)}`,
-      user,
-    ).then((result) => result.authorization_url),
-  disconnect: (user: string, provider: SyncProvider) =>
-    call<void>(`/connections/${provider}`, user, { method: "DELETE" }),
-  pull: (user: string, provider: SyncProvider, start: string, end: string) =>
-    call<PullResponse>("/pull", user, post({ provider, start, end })),
-  invite: (user: string, request: InviteRequest) => call<InviteResponse>("/invites", user, post(request)),
+  providers: () => call<ProvidersResponse>("/providers"),
+  detect: (email: string) => call<DetectResponse>("/detect", post({ email })),
+  authorizationUrl: (provider: SyncProvider, email: string) =>
+    call<{ authorization_url: string }>(`/oauth/${provider}/start?email=${encodeURIComponent(email)}`).then(
+      (result) => result.authorization_url,
+    ),
+  disconnect: (provider: SyncProvider) => call<void>(`/connections/${provider}`, { method: "DELETE" }),
+  pull: (provider: SyncProvider, start: string, end: string) =>
+    call<PullResponse>("/pull", post({ provider, start, end })),
+  invite: (request: InviteRequest) => call<InviteResponse>("/invites", post(request)),
 };

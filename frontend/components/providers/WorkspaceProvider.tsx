@@ -385,7 +385,6 @@ export function WorkspaceProvider({
     const { toInviteRequest } = await import("../../lib/calendarSync");
     try {
       const result = await calendarSyncApi.invite(
-        sessionUserId,
         toInviteRequest(saved, options.inviteEmails ?? [], { provider: options.inviteProvider }),
       );
       if (result.externalId && result.method !== "email") {
@@ -403,7 +402,7 @@ export function WorkspaceProvider({
       setNotice({
         message:
           result.warnings.length > 0
-            ? `Invitations sent by e-mail. ${result.warnings[0]}`
+            ? `Invitations sent by e-mail. ${result.warnings.join(" ")}`
             : result.method === "email"
               ? "Invitations sent by e-mail."
               : "Invitations sent from your calendar.",

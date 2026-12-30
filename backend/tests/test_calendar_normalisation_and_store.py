@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from cryptography.fernet import Fernet
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
@@ -8,7 +9,15 @@ from sqlalchemy.pool import StaticPool
 from app.core.config import settings
 from app.services import google_calendar as google
 from app.services import microsoft_calendar as outlook
-from app.services.token_store import MemoryTokenStore, SqlTokenStore, Tokens
+from app.services.token_store import (
+    MemoryTokenStore,
+    PersistenceDisabled,
+    SqlTokenStore,
+    Tokens,
+    get_token_store,
+    persistence_error,
+    set_token_store,
+)
 
 
 def test_google_timed_event_is_converted_to_berlin_and_self_is_not_an_attendee():
@@ -56,34 +65,60 @@ def test_outlook_event_uses_the_berlin_wall_clock_graph_returns():
     assert (all_day.time, all_day.end_time) == (None, None)
 
 
-def _tokens(refresh="r1"):
-    return Tokens("a1", refresh, datetime.now(UTC) + timedelta(hours=1), "scope", "me@x.de")
+def _tokens(refresh="r1", account="acc-1"):
+    return Tokens("a1", refresh, datetime.now(UTC) + timedelta(hours=1), "scope", "me@x.de", account)
 
 
-def test_memory_store_keeps_the_refresh_token_when_a_refresh_omits_it():
-    store = MemoryTokenStore()
-    store.save("elena", "google", _tokens("r1"))
-    store.save("elena", "google", _tokens(""))
-    assert store.get("elena", "google").refresh_token == "r1"
-    assert set(store.providers("elena")) == {"google"} and store.providers("someone-else") == {}
-    store.delete("elena", "google")
-    assert store.get("elena", "google") is None
-
-
-def test_sql_store_round_trip_with_encryption(monkeypatch):
-    from cryptography.fernet import Fernet
-
+def _sqlite_store(monkeypatch):
     monkeypatch.setattr(settings, "token_encryption_key", Fernet.generate_key().decode())
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    store = SqlTokenStore(sessionmaker(bind=engine, autoflush=False, autocommit=False))
-    store.save("elena", "outlook", _tokens("secret-refresh"))
+    return SqlTokenStore(sessionmaker(bind=engine, autoflush=False, autocommit=False)), engine
+
+
+@pytest.fixture(params=["memory", "sql"])
+def store(request, monkeypatch):
+    return MemoryTokenStore() if request.param == "memory" else _sqlite_store(monkeypatch)[0]
+
+
+def test_consent_keeps_the_refresh_token_only_for_the_same_account(store):
+    store.save_consent("elena", "google", _tokens("r1"))
+    store.save_consent("elena", "google", _tokens(""))
+    assert store.get("elena", "google").refresh_token == "r1"
+    store.save_consent("elena", "google", _tokens("", account="acc-2"))
+    assert store.get("elena", "google").refresh_token == ""
+    assert set(store.providers("elena")) == {"google"} and store.providers("someone-else") == {}
+
+
+def test_a_late_refresh_cannot_restore_or_overwrite_a_connection(store):
+    store.save_consent("elena", "google", _tokens("r1"))
+    old = store.get("elena", "google")
+    store.delete("elena", "google")
+    assert store.save_refresh("elena", "google", old, old.version) is False
+    assert store.get("elena", "google") is None
+    store.save_consent("elena", "google", _tokens("r2", account="acc-2"))
+    assert store.save_refresh("elena", "google", old, old.version) is False
+    assert store.get("elena", "google").refresh_token == "r2"
+    current = store.get("elena", "google")
+    assert store.save_refresh("elena", "google", current, current.version) is True
+    assert store.save_refresh("elena", "google", current, current.version) is False
+
+
+def test_sql_store_encrypts_and_runs_migrations(monkeypatch):
+    store, engine = _sqlite_store(monkeypatch)
+    store.save_consent("elena", "outlook", _tokens("secret-refresh"))
     with engine.connect() as connection:
         raw = connection.exec_driver_sql("select access_token, refresh_token from calendar_connections").one()
-    assert "a1" != raw[0] and "secret-refresh" not in raw[1]  # stored encrypted
-    got = store.get("elena", "outlook")
-    assert (got.access_token, got.refresh_token, got.account_email) == ("a1", "secret-refresh", "me@x.de")
-    store.save("elena", "outlook", _tokens(""))  # a refresh without a new refresh token
+        revision = connection.exec_driver_sql("select version_num from alembic_version").scalar()
+    assert raw[0] != "a1" and "secret-refresh" not in raw[1] and revision == "0002"
     assert store.get("elena", "outlook").refresh_token == "secret-refresh"
-    assert len(store.providers("elena")) == 1
-    store.delete("elena", "outlook")
-    assert store.get("elena", "outlook") is None
+
+
+@pytest.mark.parametrize("key", ["", "not-a-fernet-key"])
+def test_database_without_a_valid_key_stores_nothing(monkeypatch, key):
+    monkeypatch.setattr(settings, "database_url", "postgresql+psycopg://u:p@nowhere/db")
+    monkeypatch.setattr(settings, "token_encryption_key", key)
+    set_token_store(None)
+    store = get_token_store()
+    assert persistence_error() and store.providers("elena") == {}
+    with pytest.raises(PersistenceDisabled):
+        store.save_consent("elena", "google", _tokens())
